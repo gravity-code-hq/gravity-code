@@ -288,8 +288,8 @@ export class ScheduleService {
 
   constructor(options: ScheduleServiceOptions) {
     this.schedulesDir = join(options.gravityHome, "schedules");
-    this.store = new ScheduleStore(this.schedulesDir);
     this.logger = options.logger.child({ module: "schedule-service" });
+    this.store = new ScheduleStore(this.schedulesDir, this.logger);
     this.agentManager = options.agentManager;
     this.agentStorage = options.agentStorage;
     this.createAgent = options.createAgent;
