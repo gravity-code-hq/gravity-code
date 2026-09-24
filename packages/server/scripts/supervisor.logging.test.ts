@@ -47,7 +47,7 @@ async function runSupervisorFixture(options: {
   }
   await writeFile(
     workerPath,
-    `process.send?.({ type: "gravity:ready", listen: "fixture" });\n${options.workerSource}`,
+    `process.send?.({ type: "gravity:ready", listen: "fixture", serverId: "srv_fixture" });\n${options.workerSource}`,
   );
   await writeFile(
     runnerPath,

@@ -480,6 +480,7 @@ export interface GravityDaemon {
   start(): Promise<void>;
   stop(): Promise<void>;
   getListenTarget(): ListenTarget | null;
+  getServerId(): string;
 }
 
 export interface GravityDaemonDependencies {
@@ -1887,6 +1888,7 @@ export async function createGravityDaemon(
     start,
     stop,
     getListenTarget: () => boundListenTarget,
+    getServerId: () => serverId,
   };
 }
 
