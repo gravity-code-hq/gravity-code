@@ -93,6 +93,7 @@ const DEFAULT_PI_THINKING_LEVEL: PiThinkingLevel = "medium";
 const PI_BINARY_COMMAND = process.env.PI_COMMAND ?? process.env.PI_ACP_PI_COMMAND ?? "pi";
 const GRAVITY_PI_TREE_EXTENSION_COMMAND = "gravity_tree";
 const GRAVITY_PI_CAPTURE_EXTENSION_COMMAND = "gravity_capture_entries";
+const GRAVITY_PI_REWIND_ENTRY_TYPE = "gravity_rewind";
 const GRAVITY_PI_ENTRY_CAPTURE_MARKER = "GRAVITY_ENTRY_CAPTURE";
 const GRAVITY_PI_SUBMITTED_USER_ENTRY_MARKER = "GRAVITY_SUBMITTED_USER_ENTRY";
 const GRAVITY_PI_COMMAND_RESULT_MARKER = "GRAVITY_COMMAND_RESULT";
@@ -741,6 +742,8 @@ function createPiGravityExtensionFile(systemPrompt?: string): PiTempFile {
 	      const payload = decodePayload(args.trim());
 	      try {
 	        const result = await ctx.navigateTree(payload.targetId, { summarize: false });
+	        // Pi reopens a session at its last entry, so record the rewind on the new branch to keep it.
+	        pi.appendEntry("${GRAVITY_PI_REWIND_ENTRY_TYPE}", { targetId: payload.targetId });
 	        emitEntryCapture(ctx, "tree_navigation");
 	        emitCommandResult(ctx, payload.requestId, { ok: true, result });
 	      } catch (error) {
