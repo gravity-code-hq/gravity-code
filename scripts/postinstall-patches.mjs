@@ -16,6 +16,10 @@ const patchedPackages = [
     nodeModulesPath: "node_modules/react-native",
     patchPrefix: "react-native+",
   },
+  {
+    nodeModulesPath: "node_modules/react-native-uitextview",
+    patchPrefix: "react-native-uitextview+",
+  },
   // Remove after react-native-unistyles ships
   // https://github.com/jpudysz/react-native-unistyles/pull/1203.
   {
