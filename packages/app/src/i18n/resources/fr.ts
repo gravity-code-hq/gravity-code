@@ -1078,6 +1078,9 @@ export const fr: TranslationResources = {
         actions: {
           viewPullRequest: "Voir",
           openOn: "Ouvrir sur {{brand}}",
+          addToChat: "Ajouter à la conversation",
+          addAllToChat: "Tout ajouter à la conversation",
+          addingToChat: "Ajout…",
         },
         checksSummary: {
           passedLabel: "succès",
@@ -1102,6 +1105,22 @@ export const fr: TranslationResources = {
         accessibility: {
           pullRequest: "Demande de tirage #{{number}}",
           pullRequest_mr: "Demande de fusion !{{number}}",
+          reviews: "Revues",
+          activity: "Activité",
+        },
+        empty: {
+          noJobs: "Aucun job",
+          loadingPipeline: "Chargement du pipeline…",
+          pipelineJobsLoadFailed: "Impossible de charger les jobs du pipeline",
+          allowedToFail: "échec autorisé",
+          noActivity: "Aucune activité pour le moment",
+        },
+        approvals: "{{given}} sur {{required}} approbations",
+        accessibility: {
+          pullRequest: "Pull request #{{number}}",
+          pullRequest_mr: "Merge request !{{number}}",
+          commentActions: "Actions du commentaire",
+          threadActions: "Actions du fil",
           checkStatus: {
             passed: "Réussi",
             failed: "Échec",
@@ -1334,6 +1353,14 @@ export const fr: TranslationResources = {
     status: {
       watching: "En surveillance",
       paused: "En pause",
+  sidebar: {
+    statusGroupAccessibility: "Groupe {{label}}",
+    statusBucket: {
+      needsInput: "Attend une réponse",
+      failed: "Échec",
+      readyToReview: "À relire",
+      working: "En cours",
+      done: "Terminé",
     },
     row: {
       lastCheck: "Dernière vérification {{time}}",
