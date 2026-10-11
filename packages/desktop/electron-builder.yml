@@ -63,6 +63,8 @@ linux:
   extraResources:
     - from: bin/gravity
       to: bin/gravity
+    - from: assets/icon.png
+      to: icon.png
   target:
     - AppImage
     - deb
