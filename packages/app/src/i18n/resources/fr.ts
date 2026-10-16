@@ -437,6 +437,8 @@ export const fr: TranslationResources = {
     },
     question: {
       submit: "Soumettre",
+      responseFailed: "Impossible d’envoyer votre réponse. Réessayez.",
+      submit: "Envoyer",
       next: "Suivant",
       answerPlaceholder: "Tapez votre réponse...",
       otherPlaceholder: "Autre...",
