@@ -2711,6 +2711,10 @@ export const fr: TranslationResources = {
       unavailableOnMobile: "Les raccourcis clavier ne sont disponibles que sur le bureau",
       capturePrompt: "Appuyez sur le raccourci...",
       unassigned: "Non défini",
+      unavailableOnMobile: "Les raccourcis clavier ne sont disponibles que sur l’app de bureau",
+      capturePrompt: "Appuyez sur le raccourci…",
+      captureIndexPrompt: "Terminez par un chiffre de 1 à 9.",
+      unassigned: "Non attribué",
       actions: {
         menu: "Actions pour {{name}}",
         done: "Fait",
