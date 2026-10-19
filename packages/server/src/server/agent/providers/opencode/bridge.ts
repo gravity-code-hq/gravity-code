@@ -48,7 +48,7 @@ export class OpenCodeBridge {
   private server: Server | null = null;
   private baseUrl: string | null = null;
   private pluginUrl: string | null = null;
-  private manifestCatalog: GravityToolCatalog | null = null;
+  private manifestCatalog: Pick<GravityToolCatalog, "tools"> | null = null;
 
   constructor(options: OpenCodeBridgeOptions) {
     this.gravityHome = options.gravityHome;
@@ -77,7 +77,7 @@ export class OpenCodeBridge {
     this.baseUrl = `http://127.0.0.1:${address.port}`;
   }
 
-  setManifestCatalog(catalog: GravityToolCatalog | null): void {
+  setManifestCatalog(catalog: Pick<GravityToolCatalog, "tools"> | null): void {
     this.manifestCatalog = catalog;
   }
 

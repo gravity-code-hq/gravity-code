@@ -136,6 +136,7 @@ import { attachAgentStoragePersistence } from "./persistence-hooks.js";
 import { createAgentMcpServer } from "./agent/mcp-server.js";
 import {
   createGravityToolCatalog,
+  createGravityAgentToolManifest,
   type GravityToolHostDependencies,
 } from "./agent/tools/gravity-tools.js";
 import type { GravityToolRuntimeContext } from "./agent/tools/types.js";
@@ -1486,7 +1487,9 @@ export async function createGravityDaemon(
   const createAgentToolCatalog = (runtime: GravityToolRuntimeContext) =>
     createGravityToolCatalog(createAgentToolHostDependencies(runtime));
   const setAgentProviderToolsEnabled = (enabled: boolean) => {
-    agentProviderRuntime.setGravityToolCatalog(enabled ? createAgentToolCatalog({}) : null);
+    agentProviderRuntime.setGravityToolCatalog(
+      enabled ? createGravityAgentToolManifest(createAgentToolHostDependencies({})) : null,
+    );
   };
   agentManager.setGravityToolCatalogFactory(createAgentToolCatalog);
   agentManager.setGravityToolsEnabled(config.mcpInjectIntoAgents !== false);

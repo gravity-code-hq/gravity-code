@@ -9,7 +9,7 @@ import type { GravityToolCatalog } from "./tools/types.js";
 
 export interface AgentProviderRuntime {
   snapshotManager: ProviderSnapshotManager;
-  setGravityToolCatalog(catalog: GravityToolCatalog | null): void;
+  setGravityToolCatalog(catalog: Pick<GravityToolCatalog, "tools"> | null): void;
   shutdown(): Promise<void>;
 }
 
