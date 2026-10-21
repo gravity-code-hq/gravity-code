@@ -2080,11 +2080,15 @@ function createToolCatalog(
       const statusFilter = statuses && statuses.length > 0 ? new Set(statuses) : null;
       const sinceMs = Date.now() - sinceHours * 60 * 60 * 1000;
       const liveSnapshots = agentManager.listAgents();
-      const liveAgents = await Promise.all(
-        liveSnapshots.map((snapshot) =>
-          serializeSnapshotWithMetadata(agentStorage, snapshot, childLogger),
-        ),
-      );
+      // An archived agent is resumed into memory to serve a history read, so a live
+      // snapshot can still be archived. Filter after the stored record is merged in.
+      const liveAgents = (
+        await Promise.all(
+          liveSnapshots.map((snapshot) =>
+            serializeSnapshotWithMetadata(agentStorage, snapshot, childLogger),
+          ),
+        )
+      ).filter((agent) => includeArchived || !agent.archivedAt);
       const liveIds = new Set(liveSnapshots.map((snapshot) => snapshot.id));
       const storedRecords = await agentStorage.list();
       const registeredProviderIds = new Set(providerSnapshotManager.listRegisteredProviderIds());
