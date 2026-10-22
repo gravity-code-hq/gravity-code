@@ -2420,7 +2420,7 @@ export const ar: TranslationResources = {
       automaticHint: "يختار Gravity نموذجًا سريعًا متاحًا",
       preferredHint: "اختر النموذج الذي يستخدمه Gravity",
       model: "النموذج",
-      fallbackHint: "إذا لم يكن متاحًا، يستخدم Gravity نموذجًا آخر متاحًا",
+      modelHint: "يُستخدم هذا النموذج فقط. إذا فشل، لا يجرّب Gravity نموذجًا آخر",
       docs: "الوثائق",
       saveError: "تعذر تحديث إنشاء البيانات الوصفية",
     },

@@ -2461,7 +2461,7 @@ export const ptBR: TranslationResources = {
       automaticHint: "O Gravity escolhe um modelo rápido disponível",
       preferredHint: "Escolha o modelo que o Gravity usa",
       model: "Modelo",
-      fallbackHint: "Se ele não estiver disponível, o Gravity usa outro modelo disponível",
+      modelHint: "Somente este modelo é usado. Se ele falhar, o Gravity não tenta outro modelo",
       docs: "Documentação",
       saveError: "Não foi possível atualizar a geração de metadados",
     },

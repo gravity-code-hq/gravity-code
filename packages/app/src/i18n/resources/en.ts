@@ -2546,7 +2546,7 @@ export const en = {
       automaticHint: "Gravity picks a fast available model",
       preferredHint: "Choose the model Gravity uses",
       model: "Model",
-      fallbackHint: "If it is unavailable, Gravity falls back to another available model",
+      modelHint: "Only this model is used. If it fails, Gravity does not try another model",
       docs: "Docs",
       saveError: "Unable to update metadata generation",
     },
