@@ -328,8 +328,8 @@ describe("generateBranchNameFromFirstAgentContext", () => {
     const repoRoot = createTempDir("gravity-branch-config-");
     const worktreeRoot = createTempDir("gravity-branch-worktree-");
     mkdirSync(path.join(worktreeRoot, ".git"));
-    writeGravityWorktreeMetadata(worktreeRoot, { baseRefName: "main" });
-    writeGravityWorktreeFirstAgentBranchAutoNameMetadata(worktreeRoot, {
+    await writeGravityWorktreeMetadata(worktreeRoot, { baseRefName: "main" });
+    await writeGravityWorktreeFirstAgentBranchAutoNameMetadata(worktreeRoot, {
       placeholderBranchName: "dazzling-yak",
     });
     writeConfig(repoRoot, {

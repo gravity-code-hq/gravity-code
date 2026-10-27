@@ -869,7 +869,7 @@ describe.skipIf(isPlatform("win32"))("worktree-core POSIX-only", () => {
         second.worktree.worktreePath,
         "remote.gravity-pr-14.url",
       );
-      const metadata = readGravityWorktreeMetadata(second.worktree.worktreePath);
+      const metadata = await readGravityWorktreeMetadata(second.worktree.worktreePath);
       const facts = await getCheckoutSnapshotFacts(second.worktree.worktreePath, { gravityHome });
 
       expect(second.worktree.branchName).toBe("feature/gitlab-mr-1");
@@ -1134,7 +1134,7 @@ describe.skipIf(isPlatform("win32"))("worktree-core POSIX-only", () => {
         createCoreDeps({ github }),
       );
       writeFileSync(
-        getGravityWorktreeMetadataPath(second.worktree.worktreePath),
+        await getGravityWorktreeMetadataPath(second.worktree.worktreePath),
         `${JSON.stringify({ version: 1, baseRefName: "main" }, null, 2)}\n`,
         "utf8",
       );

@@ -9036,8 +9036,8 @@ test("workspace auto-name uses the backing root for a nested worktree", async ()
   execFileSync("git", ["add", "README.md"], { cwd: repoDir, stdio: "pipe" });
   execFileSync("git", ["commit", "-m", "initial"], { cwd: repoDir, stdio: "pipe" });
   execFileSync("git", ["branch", "-M", "placeholder-branch"], { cwd: repoDir, stdio: "pipe" });
-  writeGravityWorktreeMetadata(repoDir, { baseRefName: "main" });
-  writeGravityWorktreeFirstAgentBranchAutoNameMetadata(repoDir, {
+  await writeGravityWorktreeMetadata(repoDir, { baseRefName: "main" });
+  await writeGravityWorktreeFirstAgentBranchAutoNameMetadata(repoDir, {
     placeholderBranchName: "placeholder-branch",
   });
   const workspaceCwd = path.join(repoDir, "packages", "app");
@@ -9094,6 +9094,7 @@ test("workspace auto-name uses the backing root for a nested worktree", async ()
       workspace,
       firstAgentContext: { prompt: "Fix checkout title" },
     });
+    await vi.waitFor(() => expect(emittedCwds).toEqual([workspaceCwd]));
     await expect.poll(() => generateCalls).toBe(1);
     expect(stored.get(workspace.workspaceId)).toMatchObject({
       title: "Fix checkout title",
@@ -9104,7 +9105,7 @@ test("workspace auto-name uses the backing root for a nested worktree", async ()
         .toString()
         .trim(),
     ).toBe("placeholder-branch");
-    expect(readGravityWorktreeMetadata(repoDir)).toMatchObject({
+    expect(await readGravityWorktreeMetadata(repoDir)).toMatchObject({
       version: 2,
       firstAgentBranchAutoName: {
         status: "attempted",
