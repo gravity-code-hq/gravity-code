@@ -237,7 +237,7 @@ describe("ProjectConfigSession", () => {
       requestId: "write-uncommitted-setup",
       repoRoot,
       config: { worktree: { setup: "npm install" } },
-      expectedRevision: statGravityConfigPath(repoRoot),
+      expectedRevision: await statGravityConfigPath(repoRoot),
     });
 
     expect(emitted).toEqual([

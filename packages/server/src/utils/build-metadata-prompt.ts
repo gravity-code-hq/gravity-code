@@ -1,8 +1,5 @@
-import { readGravityConfigJson } from "./gravity-config-file.js";
-import {
-  GravityConfigSchema,
-  type GravityMetadataGeneration,
-} from "@gravity/protocol/gravity-config-schema";
+import { readGravityConfig } from "./gravity-config-file.js";
+import { type GravityMetadataGeneration } from "@gravity/protocol/gravity-config-schema";
 
 export type MetadataConfigKey = "title" | "branchName" | "commitMessage" | "pullRequest";
 
@@ -52,8 +49,8 @@ async function readProjectMetadataOverrides(
   }
   try {
     const repoRoot = await options.workspaceGitService.resolveRepoRoot(options.cwd);
-    const json = readGravityConfigJson(repoRoot);
-    return GravityConfigSchema.parse(json).metadataGeneration;
+    const result = await readGravityConfig(repoRoot);
+    return result.ok ? result.config?.metadataGeneration : undefined;
   } catch {
     return undefined;
   }

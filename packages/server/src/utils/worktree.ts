@@ -17,7 +17,7 @@ import {
   buildStringCommandShellInvocation,
   createStringCommandShellEnv,
 } from "./string-command-shell.js";
-import { readGravityConfigJson, resolveGravityConfigPath } from "./gravity-config-file.js";
+import { readGravityConfig } from "./gravity-config-file.js";
 export {
   GravityConfigRawSchema,
   GravityLifecycleCommandRawSchema,
@@ -27,7 +27,7 @@ export {
   type GravityConfig,
   type GravityConfigRaw,
 } from "@gravity/protocol/gravity-config-schema";
-import { GravityConfigSchema, type GravityConfig } from "@gravity/protocol/gravity-config-schema";
+import { type GravityConfig } from "@gravity/protocol/gravity-config-schema";
 import {
   createGravityWorktreeChangeRequestHint,
   isQualifiedRef,
@@ -252,21 +252,7 @@ export class InvalidGitBranchNameError extends Error {
   }
 }
 
-export type ReadGravityConfigResult =
-  | { ok: true; config: GravityConfig | null }
-  | { ok: false; configPath: string; error: unknown };
-
-export function readGravityConfig(repoRoot: string): ReadGravityConfigResult {
-  try {
-    const json = readGravityConfigJson(repoRoot);
-    if (json === null) {
-      return { ok: true, config: null };
-    }
-    return { ok: true, config: GravityConfigSchema.parse(json) };
-  } catch (error) {
-    return { ok: false, configPath: resolveGravityConfigPath(repoRoot), error };
-  }
-}
+export { readGravityConfig, type ReadGravityConfigResult } from "./gravity-config-file.js";
 
 export function gravityConfigParseError(failure: { configPath: string; error: unknown }): Error {
   const detail = failure.error instanceof Error ? failure.error.message : String(failure.error);
@@ -275,24 +261,26 @@ export function gravityConfigParseError(failure: { configPath: string; error: un
   });
 }
 
-function readGravityConfigOrThrow(repoRoot: string): GravityConfig | null {
-  const result = readGravityConfig(repoRoot);
+async function readGravityConfigOrThrow(repoRoot: string): Promise<GravityConfig | null> {
+  const result = await readGravityConfig(repoRoot);
   if (!result.ok) {
     throw gravityConfigParseError(result);
   }
   return result.config;
 }
 
-export function getWorktreeSetupCommands(repoRoot: string): string[] {
-  return readGravityConfigOrThrow(repoRoot)?.worktree?.setup ?? [];
+export async function getWorktreeSetupCommands(repoRoot: string): Promise<string[]> {
+  return (await readGravityConfigOrThrow(repoRoot))?.worktree?.setup ?? [];
 }
 
-export function getWorktreeTeardownCommands(repoRoot: string): string[] {
-  return readGravityConfigOrThrow(repoRoot)?.worktree?.teardown ?? [];
+export async function getWorktreeTeardownCommands(repoRoot: string): Promise<string[]> {
+  return (await readGravityConfigOrThrow(repoRoot))?.worktree?.teardown ?? [];
 }
 
-export function getWorktreeTerminalSpecs(repoRoot: string): WorktreeTerminalConfig[] {
-  const terminals = readGravityConfigOrThrow(repoRoot)?.worktree?.terminals;
+export async function getWorktreeTerminalSpecs(
+  repoRoot: string,
+): Promise<WorktreeTerminalConfig[]> {
+  const terminals = (await readGravityConfigOrThrow(repoRoot))?.worktree?.terminals;
   if (!Array.isArray(terminals) || terminals.length === 0) {
     return [];
   }
@@ -648,7 +636,7 @@ export async function runWorktreeSetupCommands(options: {
   onEvent?: (event: WorktreeSetupCommandProgressEvent) => void;
 }): Promise<WorktreeSetupCommandResult[]> {
   // Read gravity.json from the worktree (it will have the same content as the source repo)
-  const setupCommands = getWorktreeSetupCommands(options.worktreePath);
+  const setupCommands = await getWorktreeSetupCommands(options.worktreePath);
   if (setupCommands.length === 0) {
     return [];
   }
@@ -762,7 +750,7 @@ export async function runWorktreeTeardownCommands(options: {
   if (getRealpathAwareRelativePath(options.worktreePath, teardownCwd) === null) {
     throw new Error(`Worktree teardown cwd is outside the worktree: ${teardownCwd}`);
   }
-  const teardownCommands = getWorktreeTeardownCommands(teardownCwd);
+  const teardownCommands = await getWorktreeTeardownCommands(teardownCwd);
   if (teardownCommands.length === 0) {
     return [];
   }
