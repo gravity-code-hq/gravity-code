@@ -29,6 +29,9 @@ import {
   fillDirectHostUri,
   expectDirectHostFormValues,
   expectDirectHostSslEnabled,
+  expectDirectHostSslDisabled,
+  fillDirectHostAddress,
+  toggleDirectHostSsl,
   expectDirectHostUriValue,
   expectDirectHostUriHidden,
   expectDiagnosticsContent,
@@ -190,6 +193,16 @@ test.describe("Settings sidebar navigation", () => {
     await openSettings(page);
     await openAddHostFlow(page);
     await selectHostConnectionType(page, "direct");
+
+    await fillDirectHostAddress(page, "example.gravity.test", "7443");
+    await expectDirectHostSslDisabled(page);
+    await toggleDirectHostSsl(page);
+    await expectDirectHostSslEnabled(page);
+    await toggleHostAdvanced(page);
+    await expectDirectHostUriValue(page, "tcp://example.gravity.test:7443?ssl=true");
+    await toggleHostAdvanced(page);
+    await toggleDirectHostSsl(page);
+    await expectDirectHostSslDisabled(page);
 
     await toggleHostAdvanced(page);
     await fillDirectHostUri(
