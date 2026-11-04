@@ -1468,7 +1468,9 @@ describe("PiRpcAgentSession", () => {
     const pi = new FakePi();
     const session = await createClient(pi).createSession(createConfig());
     onTestFinished(() => session.close());
-    const listeners = await loadGravityExtensionListeners(pi.recordedLaunches[0]!.extensionPaths[0]!);
+    const listeners = await loadGravityExtensionListeners(
+      pi.recordedLaunches[0]!.extensionPaths[0]!,
+    );
     // "abandoned" was rewound; "two" was sent from the same parent afterwards.
     const entries = [
       piUserEntry({ id: "one", parentId: null, text: "first" }),
@@ -1691,6 +1693,33 @@ describe("PiRpcAgentSession", () => {
       error: "Pi exited",
     });
   });
+
+  test.each([false, true])(
+    "rejects new turns with Reload guidance after the Pi process exits (active: %s)",
+    async (active) => {
+      const { pi, session, events } = await createSession();
+      try {
+        if (active) {
+          await session.startTurn("before crash");
+        }
+        const runtime = pi.latestSession();
+        runtime.emit({ type: "process_exit", error: "Pi exited" });
+        if (active) {
+          await expect(events.nextTurnFailure()).resolves.toMatchObject({ error: "Pi exited" });
+        }
+        const promptCount = runtime.prompts.length;
+
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          await expect(session.startTurn("after crash")).rejects.toThrow(
+            "Pi process exited. Reload agent before sending another message.",
+          );
+        }
+        expect(runtime.prompts).toHaveLength(promptCount);
+      } finally {
+        await session.close();
+      }
+    },
+  );
 
   test("fails an autonomous turn when the Pi process exits before settlement", async () => {
     const { pi, events } = await createSession();
