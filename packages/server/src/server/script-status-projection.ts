@@ -5,7 +5,8 @@ import type {
   WorkspaceScriptPayload,
 } from "@gravity/protocol/messages";
 import type { GravityConfig } from "@gravity/protocol/gravity-config-schema";
-import { getScriptConfigs, isServiceScript, readGravityConfig } from "../utils/worktree.js";
+import { readGravityConfigOrLastKnown } from "../utils/gravity-config-file.js";
+import { getScriptConfigs, isServiceScript } from "../utils/worktree.js";
 import { deriveProjectSlug } from "./workspace-git-metadata.js";
 import type { ScriptHealthEntry, ScriptHealthState } from "./script-health-monitor.js";
 import type {
@@ -37,7 +38,7 @@ export async function readGravityConfigForProjection(
   workspaceDirectory: string,
   logger: Logger,
 ): Promise<GravityConfig | null> {
-  const result = await readGravityConfig(workspaceDirectory);
+  const result = await readGravityConfigOrLastKnown(workspaceDirectory);
   if (result.ok) {
     return result.config;
   }
