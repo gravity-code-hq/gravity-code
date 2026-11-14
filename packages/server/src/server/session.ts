@@ -8159,7 +8159,7 @@ export class Session {
         },
         "agent.session.send_agent_message",
       );
-      const send = async () => {
+      const send = async (beforeDispatch: () => Promise<void>) => {
         const result = await sendPromptToAgent({
           agentManager: this.agentManager,
           agentStorage: this.agentStorage,
@@ -8168,6 +8168,7 @@ export class Session {
           messageId: msg.messageId,
           activeTurnBehavior: msg.activeTurnBehavior ?? "interrupt",
           clearPendingPermissions: true,
+          beforeDispatch,
           logger: this.sessionLogger,
         });
         if (result.disposition === "turn_started") {
@@ -8183,13 +8184,13 @@ export class Session {
           agentId,
           messageId: msg.messageId,
           request: { prompt, activeTurnBehavior: msg.activeTurnBehavior ?? "interrupt" },
-          prepare: async () => {
+          send: async (beforeDispatch) => {
             await this.prepareAgentMessage(agentId, msg.text);
+            await send(beforeDispatch);
           },
-          send,
         });
       } else {
-        await send();
+        await send(async () => {});
       }
 
       this.emit({
