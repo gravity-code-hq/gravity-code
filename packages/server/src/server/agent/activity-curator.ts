@@ -1,4 +1,4 @@
-import type { AgentTimelineItem } from "./agent-sdk-types.js";
+import type { AgentTimelineItem, ToolCallTimelineItem } from "./agent-sdk-types.js";
 import type { AgentAttachment } from "@gravity/protocol/messages";
 import type { AgentTimelineRow } from "./agent-timeline-store-types.js";
 import { isLikelyExternalToolName } from "@gravity/protocol/tool-name-normalization";
@@ -8,7 +8,7 @@ import { projectTimelineRows } from "./timeline-projection.js";
 const DEFAULT_MAX_ITEMS = 0;
 const MAX_TOOL_INPUT_CHARS = 400;
 const MAX_TOOL_SUMMARY_CHARS = 200;
-// A fork copies only these kinds, so only they can make a checkpoint stale.
+// A fork copies only these kinds.
 const FORK_CONTEXT_KINDS: readonly AgentTimelineItem["type"][] = [
   "user_message",
   "assistant_message",
@@ -242,26 +242,30 @@ function selectForkContextRows(input: {
     );
   }
   const boundarySeq = projectedRows[boundaryIndex].seqEnd;
-  if (
-    projectedRows.some(
-      (row) =>
-        FORK_CONTEXT_KINDS.includes(row.item.type) &&
-        row.seqStart <= boundarySeq &&
-        row.seqEnd > boundarySeq,
-    )
-  ) {
-    throw new Error(
-      "This checkpoint changed after it was created. Fork from a later completed response instead.",
-    );
-  }
-  const projected = projectedRows.filter((row) => row.seqEnd <= boundarySeq);
+  // Only tool calls and plugin cards fold later updates into an earlier row, and a fork doesn't
+  // copy plugin cards. So the only row that spans the checkpoint and still reaches the fork is a
+  // tool call.
+  const entries = projectedRows.flatMap((row) => {
+    if (row.seqEnd <= boundarySeq) return [row];
+    if (row.seqStart > boundarySeq || row.item.type !== "tool_call") return [];
+    return [{ ...row, item: toolCallAtCheckpoint(row.item) }];
+  });
 
   return {
-    items: projected.map((entry) => entry.item),
-    entries: projected,
+    items: entries.map((entry) => entry.item),
+    entries,
     boundaryCursor,
     boundaryMessageId,
   };
+}
+
+/**
+ * A tool call that started before the checkpoint and changed after it, such as background work
+ * that outlives a reply. The projection keeps only its latest payload, so the fork copies it as
+ * still running.
+ */
+function toolCallAtCheckpoint(item: ToolCallTimelineItem): ToolCallTimelineItem {
+  return { ...item, status: "running", error: null };
 }
 
 function trimContextMetadata(value: string | null | undefined): string | null {
