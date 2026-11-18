@@ -263,7 +263,7 @@ function normalizeVersion(version: string | null): string | null {
 }
 
 function shouldRestartForVersion(current: DesktopDaemonStatus): boolean {
-  if (!current.ownedByDesktop) return false;
+  if (!current.desktopManaged) return false;
   const appVersion = normalizeVersion(resolveDesktopAppVersion());
   const daemonVersion = normalizeVersion(current.version);
   return Boolean(appVersion && daemonVersion && appVersion !== daemonVersion);
@@ -330,12 +330,13 @@ export async function stopDesktopDaemon(
 ): Promise<DesktopDaemonStatus> {
   const home = getGravityHome();
   const instance = await readDaemonInstance(home);
-  const owned = Boolean(
+  const launchedThisSession = Boolean(
     instance &&
     ownedLaunch &&
     ownedLaunch.home === home &&
     isSameDaemonInstance(instance, ownedLaunch.instance),
   );
+  const owned = launchedThisSession || (await replacesDesktopDaemon(reason, instance));
   const explicit =
     reason === "manual_ipc" &&
     confirmedInstance &&
@@ -355,8 +356,26 @@ export async function stopDesktopDaemon(
       await runExternalCliJsonCommand(["daemon", "stop", "--host", ready.listen, "--json"]);
     },
   });
-  if (owned) ownedLaunch = null;
+  if (launchedThisSession) ownedLaunch = null;
   return resolveDesktopDaemonStatus();
+}
+
+/** An app update or a version mismatch replaces the daemon with the one this Desktop bundles. */
+function isReplacement(reason: DesktopDaemonStopReason): boolean {
+  return reason === "app_update" || reason === "version_mismatch";
+}
+
+/**
+ * While Desktop manages the built-in daemon, a replacement applies to every daemon Desktop
+ * launched, which `gravity.pid` records as `desktopManaged`. That includes one an earlier Desktop
+ * session left running. Other automatic stops apply only to a daemon this session launched.
+ */
+async function replacesDesktopDaemon(
+  reason: DesktopDaemonStopReason,
+  instance: DaemonInstance | null,
+): Promise<boolean> {
+  if (!isReplacement(reason) || instance?.desktopManaged !== true) return false;
+  return (await getDesktopSettingsStore().get()).daemon.manageBuiltInDaemon;
 }
 
 async function restartDaemon(): Promise<DesktopDaemonStatus> {
