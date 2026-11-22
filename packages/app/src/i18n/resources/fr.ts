@@ -436,7 +436,6 @@ export const fr: TranslationResources = {
       failedRetry: "La dictée a échoué. Appuyez sur réessayer.",
     },
     question: {
-      submit: "Soumettre",
       responseFailed: "Impossible d’envoyer votre réponse. Réessayez.",
       submit: "Envoyer",
       next: "Suivant",
@@ -1096,18 +1095,6 @@ export const fr: TranslationResources = {
           checks: "Chèques",
           pipeline: "Pipeline",
           reviews: "Avis",
-        },
-        empty: {
-          noJobs: "Aucune tâche",
-          loadingPipeline: "Chargement du pipeline...",
-          pipelineJobsLoadFailed: "Impossible de charger les tâches du pipeline",
-          allowedToFail: "autorisé à échouer",
-        },
-        approvals: "{{given}} sur {{required}} approbations",
-        accessibility: {
-          pullRequest: "Demande de tirage #{{number}}",
-          pullRequest_mr: "Demande de fusion !{{number}}",
-          reviews: "Revues",
           activity: "Activité",
         },
         empty: {
@@ -2701,9 +2688,6 @@ export const fr: TranslationResources = {
     shortcuts: {
       dialogTitle: "Raccourcis",
       searchPlaceholder: "Rechercher des raccourcis",
-      unavailableOnMobile: "Les raccourcis clavier ne sont disponibles que sur le bureau",
-      capturePrompt: "Appuyez sur le raccourci...",
-      unassigned: "Non défini",
       unavailableOnMobile: "Les raccourcis clavier ne sont disponibles que sur l’app de bureau",
       capturePrompt: "Appuyez sur le raccourci…",
       captureIndexPrompt: "Terminez par un chiffre de 1 à 9.",

@@ -612,7 +612,7 @@ export function QuestionFormCard({
         </View>
       ) : null}
 
-      {responseError ? <Alert variant="error" description={responseError} size="sm" /> : null}
+      {responseError ? <Alert variant="error" description={responseError} /> : null}
 
       <View style={actionsContainerStyle}>
         <Pressable

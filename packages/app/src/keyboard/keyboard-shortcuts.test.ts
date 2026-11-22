@@ -5,7 +5,6 @@ import {
   buildKeyboardShortcutHelpSections,
   DEFAULT_BINDINGS,
   buildEffectiveBindings,
-  DEFAULT_BINDINGS,
   normalizeCapturedShortcutCombo,
   isShortcutCaptureComplete,
   getBindingIdForAction,

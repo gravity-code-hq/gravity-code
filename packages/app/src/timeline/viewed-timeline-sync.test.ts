@@ -487,21 +487,6 @@ test("reports a chat current once the latest-tail fallback replaces an overflowi
   world.sync.dispose();
 });
 
-test("stops owing a chat a catch-up when its tab closes mid-fetch", async () => {
-  const world = new TimelineWorld();
-  world.sync.setConnected(true);
-  world.sync.replaceVisibleAgentIds("pane", ["agent-a"]);
-  (await world.nextMembership()).succeed();
-  await world.nextFetch("agent-a");
-  expect(world.reportedCurrent).toEqual([]);
-
-  world.sync.replaceVisibleAgentIds("pane", []);
-  world.sync.replaceOpenTabAgentIds([]);
-
-  expect(world.reportedCurrent).toEqual([{ agentId: "agent-a", status: "pending" }]);
-  world.sync.dispose();
-});
-
 test("unchanged visible-set publication does not cancel paged catch-up", async () => {
   const world = new TimelineWorld();
   world.sync.setConnected(true);

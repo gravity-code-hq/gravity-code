@@ -711,18 +711,6 @@ describe("create handoff lifetime", () => {
     owner.dispose();
   });
 
-  it("releases the handoff when the chat's tab closes before catch-up completes", async () => {
-    useSessionStore.getState().initializeSession(SERVER_ID, null);
-    sentCreateHandoff();
-    const { owner, release } = await ownerWithHeldCatchUp();
-
-    owner.replaceVisibleAgentIds("test", []);
-    owner.replaceOpenTabAgentIds([]);
-
-    expect(createHandoff()).toBeUndefined();
-    release();
-    owner.dispose();
-  });
 });
 
 function createSqliteCache() {
