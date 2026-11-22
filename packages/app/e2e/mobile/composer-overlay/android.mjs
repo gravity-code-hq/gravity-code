@@ -9,8 +9,16 @@ import { fileURLToPath } from "node:url";
 import { WebSocket } from "ws";
 import { DaemonClient } from "../../../../client/dist/daemon-client.js";
 
-const [, , session, daemonUrl, workspaceId, agentId, appId = "sh.gravity.debug", metroPort = "8081"] =
-  process.argv;
+const [
+  ,
+  ,
+  session,
+  daemonUrl,
+  workspaceId,
+  agentId,
+  appId = "sh.gravity.debug",
+  metroPort = "8081",
+] = process.argv;
 assert(
   session && daemonUrl && workspaceId && agentId,
   "Pass a session, isolated daemon URL, workspace ID, and agent ID",

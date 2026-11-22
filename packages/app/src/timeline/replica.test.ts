@@ -708,7 +708,6 @@ describe("create handoff lifetime", () => {
     await expect.poll(() => createHandoff()).toBeUndefined();
     owner.dispose();
   });
-
 });
 
 function createSqliteCache() {

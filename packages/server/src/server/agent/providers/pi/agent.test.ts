@@ -17,11 +17,7 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, onTestFinished, test } from "vitest";
 
 import type { AgentSession, AgentSessionConfig, AgentStreamEvent } from "../../agent-sdk-types.js";
-import {
-  PiProviderParamsSchema,
-  PiRpcAgentClient,
-  PiRpcAgentSession,
-} from "./agent.js";
+import { PiProviderParamsSchema, PiRpcAgentClient, PiRpcAgentSession } from "./agent.js";
 import { FakePi } from "./test-utils/fake-pi.js";
 import type { PiUsagePollScheduler } from "./usage-poller.js";
 
