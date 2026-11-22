@@ -1342,14 +1342,6 @@ export const en = {
       title: "Delete radar",
       message: "Delete the radar for {{channel}}? This cannot be undone.",
       confirm: "Delete",
-  sidebar: {
-    statusGroupAccessibility: "{{label}} group",
-    statusBucket: {
-      needsInput: "Needs input",
-      failed: "Failed",
-      readyToReview: "Ready to review",
-      working: "Working",
-      done: "Done",
     },
     lookBack: {
       title: "Look back 24 hours",
@@ -1441,6 +1433,7 @@ export const en = {
     },
   },
   sidebar: {
+    statusGroupAccessibility: "{{label}} group",
     display: {
       trigger: "Display preferences",
       heading: "Display",

@@ -1407,17 +1407,10 @@ export const zhCN: TranslationResources = {
       cancel: "取消",
       create: "创建雷达",
       save: "保存更改",
-  sidebar: {
-    statusGroupAccessibility: "{{label}} 分组",
-    statusBucket: {
-      needsInput: "需要输入",
-      failed: "失败",
-      readyToReview: "待查看",
-      working: "运行中",
-      done: "已完成",
     },
   },
   sidebar: {
+    statusGroupAccessibility: "{{label}} 分组",
     display: {
       trigger: "显示偏好",
       heading: "显示",

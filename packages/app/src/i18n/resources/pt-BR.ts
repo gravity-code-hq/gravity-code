@@ -1222,14 +1222,6 @@ export const ptBR: TranslationResources = {
       action: "Conectar",
       pending: "Conectando…",
       createKey: "Criar uma chave de API no Linear",
-  sidebar: {
-    statusGroupAccessibility: "Grupo {{label}}",
-    statusBucket: {
-      needsInput: "Precisa de resposta",
-      failed: "Com falha",
-      readyToReview: "Para revisar",
-      working: "Em execução",
-      done: "Concluído",
     },
     filters: {
       assigned: "Atribuídas",
@@ -1461,6 +1453,7 @@ export const ptBR: TranslationResources = {
     },
   },
   sidebar: {
+    statusGroupAccessibility: "Grupo {{label}}",
     display: {
       trigger: "Preferências de exibição",
       heading: "Exibição",

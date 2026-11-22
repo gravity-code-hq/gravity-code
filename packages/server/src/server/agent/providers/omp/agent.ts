@@ -1383,6 +1383,17 @@ export class OmpAgentSession implements AgentSession {
     this.completeTurn(turnId, []);
   }
 
+  private resetActiveTurn({ terminalizeWork }: { terminalizeWork: boolean }): void {
+    if (terminalizeWork) this.terminalizeActiveWork();
+    this.activeTurnId = null;
+    this.activeClientMessageId = null;
+    this.activeAssistantMessageId = null;
+    this.activeTurnTerminalAssistantMessage = null;
+    this.activeTurnStarted = false;
+    this.activeTurnHasUserMessage = false;
+    this.clearNoTurnBuffers();
+  }
+
   private clearNoTurnBuffers(): void {
     this.cancelNoTurnPromptCompletion();
     this.activeNoTurnPromptText = null;

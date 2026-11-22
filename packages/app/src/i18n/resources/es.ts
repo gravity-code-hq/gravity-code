@@ -1372,14 +1372,6 @@ export const es: TranslationResources = {
       title: "Eliminar radar",
       message: "¿Eliminar el radar de {{channel}}? Esta acción no se puede deshacer.",
       confirm: "Eliminar",
-  sidebar: {
-    statusGroupAccessibility: "Grupo {{label}}",
-    statusBucket: {
-      needsInput: "Necesita datos",
-      failed: "Con error",
-      readyToReview: "Para revisar",
-      working: "En ejecución",
-      done: "Terminado",
     },
     lookBack: {
       title: "Revisar las últimas 24 horas",
@@ -1471,6 +1463,7 @@ export const es: TranslationResources = {
     },
   },
   sidebar: {
+    statusGroupAccessibility: "Grupo {{label}}",
     display: {
       trigger: "Preferencias de visualización",
       heading: "Visualización",

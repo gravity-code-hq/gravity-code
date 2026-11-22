@@ -1340,14 +1340,6 @@ export const ko: TranslationResources = {
       title: "레이더 삭제",
       message: "{{channel}} 레이더를 삭제할까요? 이 작업은 되돌릴 수 없습니다.",
       confirm: "삭제",
-  sidebar: {
-    statusGroupAccessibility: "{{label}} 그룹",
-    statusBucket: {
-      needsInput: "입력 필요",
-      failed: "실패",
-      readyToReview: "검토 대기",
-      working: "실행 중",
-      done: "완료",
     },
     lookBack: {
       title: "지난 24시간 다시 확인",
@@ -1439,6 +1431,7 @@ export const ko: TranslationResources = {
     },
   },
   sidebar: {
+    statusGroupAccessibility: "{{label}} 그룹",
     display: {
       trigger: "표시 설정",
       heading: "표시",

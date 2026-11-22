@@ -1357,14 +1357,6 @@ export const fr: TranslationResources = {
     status: {
       watching: "En surveillance",
       paused: "En pause",
-  sidebar: {
-    statusGroupAccessibility: "Groupe {{label}}",
-    statusBucket: {
-      needsInput: "Attend une réponse",
-      failed: "Échec",
-      readyToReview: "À relire",
-      working: "En cours",
-      done: "Terminé",
     },
     row: {
       lastCheck: "Dernière vérification {{time}}",
@@ -1485,6 +1477,7 @@ export const fr: TranslationResources = {
     },
   },
   sidebar: {
+    statusGroupAccessibility: "Groupe {{label}}",
     display: {
       trigger: "Préférences d'affichage",
       heading: "Affichage",

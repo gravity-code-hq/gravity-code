@@ -1335,14 +1335,6 @@ export const ar: TranslationResources = {
       title: "راجع آخر 24 ساعة",
       message: "سيقرأ Radar آخر 24 ساعة في {{channel}} وقد يبدأ ما يصل إلى ثلاث مهام.",
       confirm: "راجع",
-  sidebar: {
-    statusGroupAccessibility: "مجموعة {{label}}",
-    statusBucket: {
-      needsInput: "تحتاج إدخالاً",
-      failed: "فشل",
-      readyToReview: "جاهزة للمراجعة",
-      working: "قيد العمل",
-      done: "تم",
     },
     errors: {
       checkNow: "تعذّر فحص {{channel}}",
@@ -1429,6 +1421,7 @@ export const ar: TranslationResources = {
     },
   },
   sidebar: {
+    statusGroupAccessibility: "مجموعة {{label}}",
     display: {
       trigger: "تفضيلات العرض",
       heading: "العرض",

@@ -1346,14 +1346,6 @@ export const ja: TranslationResources = {
       title: "レーダーを削除",
       message: "{{channel}} のレーダーを削除しますか？この操作は元に戻せません。",
       confirm: "削除",
-  sidebar: {
-    statusGroupAccessibility: "{{label}} グループ",
-    statusBucket: {
-      needsInput: "入力待ち",
-      failed: "失敗",
-      readyToReview: "レビュー待ち",
-      working: "実行中",
-      done: "完了",
     },
     lookBack: {
       title: "過去 24 時間をさかのぼる",
@@ -1447,6 +1439,7 @@ export const ja: TranslationResources = {
     },
   },
   sidebar: {
+    statusGroupAccessibility: "{{label}} グループ",
     display: {
       trigger: "表示設定",
       heading: "表示",

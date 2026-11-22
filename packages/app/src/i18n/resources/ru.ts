@@ -1353,14 +1353,6 @@ export const ru: TranslationResources = {
       title: "Удалить радар",
       message: "Удалить радар для {{channel}}? Это действие нельзя отменить.",
       confirm: "Удалить",
-  sidebar: {
-    statusGroupAccessibility: "Группа «{{label}}»",
-    statusBucket: {
-      needsInput: "Ожидает ввода",
-      failed: "Ошибка",
-      readyToReview: "На проверку",
-      working: "В работе",
-      done: "Готово",
     },
     lookBack: {
       title: "Проверить последние 24 часа",
@@ -1452,6 +1444,7 @@ export const ru: TranslationResources = {
     },
   },
   sidebar: {
+    statusGroupAccessibility: "Группа «{{label}}»",
     display: {
       trigger: "Настройки отображения",
       heading: "Отображение",
