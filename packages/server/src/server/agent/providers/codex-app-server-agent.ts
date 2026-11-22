@@ -3580,18 +3580,22 @@ export class CodexAppServerAgentSession implements AgentSession {
     this.asyncQuestions = new CodexAsyncQuestions(resumeHandle?.metadata?.asyncQuestions);
     this.codexHome = deps.codexHome ?? resolveCodexHomeDir(process.env);
     this.config.thinkingOptionId = normalizeCodexThinkingOptionId(this.config.thinkingOptionId);
-    if (this.config.featureValues?.fast_mode && codexModelSupportsFastMode(this.config.model)) {
-      this.serviceTier = "fast";
-    }
-    if (this.config.featureValues?.plan_mode) {
-      this.planModeEnabled = true;
-    }
+    this.applyInitialFeatureValues();
 
     if (this.resumeHandle?.sessionId) {
       this.currentThreadId = this.resumeHandle.sessionId;
       this.historyPending = true;
       // Resuming can start a goal before the caller receives the session.
       if (this.initialResumePurpose === "interactive") this.startupEvents = [];
+    }
+  }
+
+  private applyInitialFeatureValues(): void {
+    if (this.config.featureValues?.fast_mode && codexModelSupportsFastMode(this.config.model)) {
+      this.serviceTier = "fast";
+    }
+    if (this.config.featureValues?.plan_mode) {
+      this.planModeEnabled = true;
     }
   }
 
