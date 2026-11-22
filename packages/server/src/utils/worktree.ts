@@ -30,6 +30,7 @@ export {
 import { GravityConfigSchema, type GravityConfig } from "@gravity/protocol/gravity-config-schema";
 import {
   createGravityWorktreeChangeRequestHint,
+  isQualifiedRef,
   normalizeBaseRefName,
   type GravityWorktreeChangeRequestHint,
   readGravityWorktreeMetadata,
