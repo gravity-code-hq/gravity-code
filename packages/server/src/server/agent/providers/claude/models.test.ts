@@ -436,7 +436,7 @@ describe("ClaudeAgentClient.fetchCatalog", () => {
         force: false,
       });
 
-      expect(models.map((model) => model.id)).toContain("claude-opus-5-5");
+      expect(models.map((model) => model.id)).toContain("claude-opus-5");
     } finally {
       await fs.rm(wrapperDir, { recursive: true, force: true });
     }

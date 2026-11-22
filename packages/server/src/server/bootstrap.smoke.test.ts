@@ -1182,6 +1182,9 @@ test.each(["reject", "stall"] as const)(
     const claude = new ClaudeAgentClient({
       logger: pino({ level: "silent" }),
       resolveBinary: async () => process.execPath,
+      // Gravity probes the CLI for its model list through the same query factory. The
+      // stalled adapter below would hang that probe, so it is replaced here.
+      probeModels: async () => [],
       queryFactory: ({ options }) => {
         child = options.spawnClaudeCodeProcess!({
           command: process.execPath,

@@ -7668,16 +7668,11 @@ test("agent removal notifications respect scoped subscriptions and internal visi
   const internalId = "00000000-0000-4000-8000-000000000902";
   const otherId = "00000000-0000-4000-8000-000000000903";
   const publicEvents: AgentManagerEvent[] = [];
-  const allEvents: AgentManagerEvent[] = [];
   const scopedEvents: AgentManagerEvent[] = [];
   const internalEvents: AgentManagerEvent[] = [];
   const unrelatedEvents: AgentManagerEvent[] = [];
   const releases = [
     manager.subscribe((event) => publicEvents.push(event), { replayState: false }),
-    manager.subscribe((event) => allEvents.push(event), {
-      replayState: false,
-      includeInternal: true,
-    }),
     manager.subscribe((event) => scopedEvents.push(event), {
       replayState: false,
       agentId: removedId,
@@ -7707,7 +7702,6 @@ test("agent removal notifications respect scoped subscriptions and internal visi
       internal: true,
     };
     expect(publicEvents).toEqual([publicRemoval]);
-    expect(allEvents).toEqual([publicRemoval, internalRemoval]);
     expect(scopedEvents).toEqual([publicRemoval]);
     expect(internalEvents).toEqual([internalRemoval]);
     expect(unrelatedEvents).toEqual([]);

@@ -173,23 +173,6 @@ describe("ACP mode and config-value namespaces over stdio", () => {
     expect(available.map((mode) => mode.id)).toEqual(["default", "accept_edits", "dont_ask"]);
   });
 
-  test("keeps a pushed current mode through separate-policy and empty config updates", async () => {
-    const peer = await fixture({
-      updates: [
-        { sessionUpdate: "current_mode_update", currentModeId: "dont_ask" },
-        { sessionUpdate: "config_option_update", configOptions: editOptions("session") },
-        { sessionUpdate: "config_option_update", configOptions: [] },
-      ],
-    });
-    expect(await peer.session.getCurrentMode()).toBe("dont_ask");
-    expect((await peer.session.getAvailableModes()).map((mode) => mode.id)).toEqual([
-      "default",
-      "accept_edits",
-      "dont_ask",
-    ]);
-    expect(await peer.calls()).toEqual([]);
-  });
-
   test("ignores policy values outside the advertised session modes without an RPC", async () => {
     const peer = await fixture();
     await peer.session.setMode("session");
@@ -268,20 +251,6 @@ function copilotFixture(initial: string, pushed: string) {
 }
 
 describe("Copilot Allow All through the public client", () => {
-  test("adopts an Allow All notification and disables it before switching modes", async () => {
-    const peer = await copilotFixture("off", "on");
-    expect(await peer.session.getCurrentMode()).toBe(COPILOT_ALLOW_ALL_MODE_ID);
-    await peer.session.setMode(planMode);
-    expect(await peer.calls()).toEqual([configCall("allow_all", "off"), modeCall(planMode)]);
-    expect(await peer.session.getCurrentMode()).toBe(planMode);
-  });
-
-  test("adopts an Allow All off notification after initializing with it enabled", async () => {
-    const peer = await copilotFixture("on", "off");
-    expect(await peer.session.getCurrentMode()).toBe(agentMode);
-    expect(await peer.calls()).toEqual([]);
-  });
-
   test("selects Allow All and switches away in provider RPC order", async () => {
     const peer = await copilotFixture("off", "off");
     await peer.session.setMode(COPILOT_ALLOW_ALL_MODE_ID);

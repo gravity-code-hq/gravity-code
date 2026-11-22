@@ -167,12 +167,13 @@ describe("resolveSpeechConfig", () => {
 
   test("includes local provider config for local turn detection with OpenAI voice STT/TTS", () => {
     const persisted = PersistedConfigSchema.parse({
+      providers: { openai: { apiKey: "test-key" } },
       features: {
         dictation: { enabled: false },
         voiceMode: {
           enabled: true,
-          stt: { provider: "openai", apiKey: "test-key", model: "gpt-4o-transcribe" },
-          tts: { provider: "openai", apiKey: "test-key", model: "gpt-4o-mini-tts", voice: "alloy" },
+          stt: { provider: "openai", model: "gpt-4o-transcribe" },
+          tts: { provider: "openai", model: "gpt-4o-mini-tts", voice: "alloy" },
         },
       },
     });
@@ -220,15 +221,16 @@ describe("resolveSpeechConfig", () => {
 
   test("includes local provider config for local turn detection with dictation on OpenAI", () => {
     const persisted = PersistedConfigSchema.parse({
+      providers: { openai: { apiKey: "test-key" } },
       features: {
         dictation: {
           enabled: true,
-          stt: { provider: "openai", apiKey: "test-key", model: "gpt-4o-transcribe" },
+          stt: { provider: "openai", model: "gpt-4o-transcribe" },
         },
         voiceMode: {
           enabled: true,
-          stt: { provider: "openai", apiKey: "test-key", model: "gpt-4o-transcribe" },
-          tts: { provider: "openai", apiKey: "test-key", model: "gpt-4o-mini-tts", voice: "alloy" },
+          stt: { provider: "openai", model: "gpt-4o-transcribe" },
+          tts: { provider: "openai", model: "gpt-4o-mini-tts", voice: "alloy" },
         },
       },
     });
@@ -257,12 +259,13 @@ describe("resolveSpeechConfig", () => {
 
   test("omits local provider config when voice mode is off and no speech site is local", () => {
     const persisted = PersistedConfigSchema.parse({
+      providers: { openai: { apiKey: "test-key" } },
       features: {
         dictation: { enabled: false },
         voiceMode: {
           enabled: false,
-          stt: { provider: "openai", apiKey: "test-key", model: "gpt-4o-transcribe" },
-          tts: { provider: "openai", apiKey: "test-key", model: "gpt-4o-mini-tts", voice: "alloy" },
+          stt: { provider: "openai", model: "gpt-4o-transcribe" },
+          tts: { provider: "openai", model: "gpt-4o-mini-tts", voice: "alloy" },
         },
       },
     });

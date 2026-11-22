@@ -1123,15 +1123,15 @@ export const fr: TranslationResources = {
         },
         states: {
           draft: "Brouillon",
-          merged: "Fusionné",
-          closed: "Fermé",
-          open: "Ouvrir",
+          merged: "Fusionnée",
+          closed: "Fermée",
+          open: "Ouverte",
         },
         activity: {
-          commented: "Commenté",
-          approved: "Approuvé",
-          requestedChanges: "Modifications demandées",
-          reviewed: "Révisé",
+          commented: "A commenté",
+          approved: "A approuvé",
+          requestedChanges: "A demandé des modifications",
+          reviewed: "A relu",
         },
         time: {
           justNow: "tout à l' heure",
