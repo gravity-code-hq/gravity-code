@@ -275,6 +275,9 @@ async function initialize(message: Extract<PluginProcessRequest, { type: "initia
     // The runtime re-attaches a session when the daemon drops this socket.
     reconnect: { enabled: true },
     transportFactory,
+    // The channel is a pipe to the daemon; its loss is reported directly, so a 10 s ping would
+    // only wake both sides.
+    livenessHeartbeat: false,
   });
   gravity = createGravityApi(daemonClient);
   await daemonClient.connect();
@@ -315,8 +318,18 @@ async function shutdown(): Promise<void> {
   await sendAndWait({ type: "gravity_close" });
   daemonClient = null;
   gravity = null;
+  closedByShutdown = true;
   process.disconnect();
 }
+
+// The daemon owns this process through the IPC channel. When the channel closes without this
+// process closing it (the daemon crashed or was killed), nothing can reach the plugin any more,
+// so exit instead of running on as an orphan. A normal shutdown closes the channel itself and
+// lets work still in flight finish.
+let closedByShutdown = false;
+process.once("disconnect", () => {
+  if (!closedByShutdown) process.exit(0);
+});
 
 process.on("message", (rawMessage: unknown) => {
   const parsed = PluginProcessRequestSchema.safeParse(rawMessage);
