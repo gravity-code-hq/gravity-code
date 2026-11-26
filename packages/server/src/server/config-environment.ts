@@ -1,3 +1,5 @@
+import { stripAppImageRuntimeEnv } from "./gravity-env.js";
+
 // Daemon configuration inputs. General provider credentials and executable/runtime
 // controls remain available to managed launches and their agent processes.
 export const DAEMON_SETTING_ENV_KEYS = [
@@ -77,6 +79,7 @@ export function daemonLaunchEnvironment(input: {
   home: string;
   mode: "managed" | "deployment";
   desktopManaged?: boolean;
+  platform?: NodeJS.Platform;
 }): NodeJS.ProcessEnv {
   const env = { ...input.env };
   if (input.mode === "managed") {
@@ -84,6 +87,7 @@ export function daemonLaunchEnvironment(input: {
   }
   delete env.GRAVITY_HOST;
   delete env.GRAVITY_DESKTOP_MANAGED;
+  stripAppImageRuntimeEnv(env, { platform: input.platform });
   env.GRAVITY_HOME = input.home;
   if (input.desktopManaged) env.GRAVITY_DESKTOP_MANAGED = "1";
   return env;

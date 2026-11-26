@@ -2,7 +2,11 @@ import { execFile, spawn, type ChildProcess, type SpawnOptions } from "node:chil
 import { extname } from "node:path";
 import { promisify } from "node:util";
 
-import { createExternalCommandProcessEnv, type ProcessEnvRecord } from "../server/gravity-env.js";
+import {
+  createExternalCommandProcessEnv,
+  stripAppImageRuntimeEnv,
+  type ProcessEnvRecord,
+} from "../server/gravity-env.js";
 import {
   isWindowsCommandScript,
   quoteWindowsArgument,
@@ -10,6 +14,8 @@ import {
 } from "./windows-command.js";
 
 const execFileAsync = promisify(execFile);
+
+export { stripAppImageRuntimeEnv };
 
 interface ExternalEnvOptions {
   baseEnv?: ProcessEnvRecord;
