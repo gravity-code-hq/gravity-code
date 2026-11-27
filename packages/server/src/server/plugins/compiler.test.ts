@@ -588,6 +588,39 @@ export type Value = string;`,
     expect(clientBundle).toContain("__async");
   });
 
+  it("keeps distinct host exports lazy with per-key closures", async () => {
+    const entries = await createSplitPlugin();
+    await writeFile(
+      entries.client,
+      `import * as host from "react-native";
+export default function contribute() { return [host.first, host.second]; }`,
+    );
+    const { clientBundle } = await compilePlugin({ client: entries.client, server: null });
+    expect(clientBundle).toContain("get: ((k) => () => from[k])(key)");
+    expect(clientBundle).not.toContain("value: from[key]");
+
+    let throwingReads = 0;
+    const host = {
+      first: "first export",
+      second: "second export",
+      get PushNotificationIOS() {
+        throwingReads += 1;
+        throw new Error("`new NativeEventEmitter()` requires a non-null argument.");
+      },
+    };
+    const factory = new Function(`return ${clientBundle}`)() as (
+      require: (specifier: string) => typeof host,
+    ) => { default: () => unknown };
+    function requireHost(specifier: string): typeof host {
+      expect(specifier).toBe("react-native");
+      return host;
+    }
+    const exports = factory(requireHost);
+    expect(throwingReads).toBe(0);
+    expect(exports.default()).toEqual(["first export", "second export"]);
+    expect(throwingReads).toBe(0);
+  });
+
   it("rejects node imports from the client entry", async () => {
     const entries = await createSplitPlugin();
     await writeFile(
