@@ -12,9 +12,12 @@ import {
   openImageLightbox,
   closeImageLightbox,
   pressInterruptShortcut,
+  blurComposerInput,
   expectComposerDraft,
   expectComposerDisabled,
   expectComposerEditable,
+  expectComposerFocused,
+  expectComposerNotFocused,
   expectAttachButtonDisabled,
   fillComposerDraft,
   dropFileOnComposer,
@@ -207,9 +210,27 @@ test.describe("Composer attachments", () => {
     await clickNewChat(page);
     await expectComposerVisible(page);
 
+    await blurComposerInput(page);
+    await expectComposerNotFocused(page);
     await dropFileOnComposer(page, TEST_JSON);
 
     await expectAttachmentPill(page, "composer-file-attachment-pill");
+    await expectComposerFocused(page);
+  });
+
+  test("dropped image focuses the composer in active chat", async ({ page, withWorkspace }) => {
+    test.setTimeout(60_000);
+    const workspace = await withWorkspace({ prefix: "attach-drop-image-" });
+    await workspace.navigateTo();
+    await clickNewChat(page);
+    await expectComposerVisible(page);
+
+    await blurComposerInput(page);
+    await expectComposerNotFocused(page);
+    await dropFileOnComposer(page, TEST_IMAGE);
+
+    await expectAttachmentPill(page, "composer-image-attachment-pill");
+    await expectComposerFocused(page);
   });
 
   test("dropped JSON file renders as a file attachment in New Workspace", async ({ page }) => {
@@ -230,9 +251,12 @@ test.describe("Composer attachments", () => {
         projectDisplayName: workspace.projectDisplayName,
       });
 
+      await blurComposerInput(page);
+      await expectComposerNotFocused(page);
       await dropFileOnComposer(page, TEST_JSON);
 
       await expectAttachmentPill(page, "composer-file-attachment-pill");
+      await expectComposerFocused(page);
     } finally {
       await workspace.cleanup();
     }
