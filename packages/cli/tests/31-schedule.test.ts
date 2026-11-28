@@ -245,6 +245,24 @@ try {
     const createdJson = JSON.parse(created.stdout);
     assert.strictEqual(createdJson.target, "agent:0000000");
 
+    const human = await ctx.gravity(["schedule", "ls"]);
+    assert.strictEqual(human.exitCode, 0, human.stderr);
+    assert.match(human.stderr, /1 hidden.*--all/);
+
+    const alias = await ctx.gravity(["--format", "cli", "schedule", "ls"]);
+    assert.strictEqual(alias.exitCode, 0, alias.stderr);
+    assert.match(alias.stderr, /1 hidden.*--all/);
+
+    const all = await ctx.gravity(["schedule", "ls", "--all", "--json"]);
+    assert.strictEqual(all.exitCode, 0, all.stderr);
+    assert(
+      JSON.parse(all.stdout).some(
+        (row: { id: string; target: string }) =>
+          row.id === createdJson.id && row.target === createdJson.target,
+      ),
+      all.stdout,
+    );
+
     const deleted = await ctx.gravity(["schedule", "delete", createdJson.id, "--json"]);
     assert.strictEqual(deleted.exitCode, 0, deleted.stderr);
     assert.strictEqual(JSON.parse(deleted.stdout).id, createdJson.id);
