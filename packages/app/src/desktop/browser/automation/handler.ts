@@ -6,6 +6,7 @@ import {
   removeResidentBrowserWebview,
   resizeResidentBrowserWebview,
 } from "@/desktop/browser/resident-webviews";
+import { installBrowserFocusGuardBridge } from "./focus-guard";
 import {
   createFixedBrowserViewport,
   createWorkspaceBrowser,
@@ -47,6 +48,7 @@ export interface BrowserAutomationHandlerOptions {
 export function mountBrowserAutomationHandler(
   options: BrowserAutomationHandlerOptions,
 ): () => void {
+  installBrowserFocusGuardBridge();
   const getHost = options.getHost ?? getDesktopHost;
   const unsubscribe = options.client.on("browser.automation.execute.request", (request) => {
     void handleBrowserAutomationRequest({
