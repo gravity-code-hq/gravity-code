@@ -596,7 +596,12 @@ checkpoint are also applied in one transaction.
 
 The cache is capped at 32 MiB and evicts whole hosts in least-recently-written order. Budget
 bookkeeping may scan opaque row sizes during a deferred write, never during host registry startup or
-before a requested cache row can paint. The row store is not encrypted. A cached timeline can contain
+before a requested cache row can paint. The cache holds only each row's key and UTF-8 payload size,
+never the payload: a timeline row can be megabytes, and the renderer would hold a second copy of
+every cached transcript until restart. Each store reports sizes without loading payloads. SQLite
+measures the stored text, and IndexedDB records the size on the row and reads an index over it.
+Opening an IndexedDB database written before that index existed drops its rows, because they would
+be readable but never counted against the budget. The row store is not encrypted. A cached timeline can contain
 source code, prompts, and tool output; encrypted-at-rest storage is a separate security decision.
 
 ### Draft Store

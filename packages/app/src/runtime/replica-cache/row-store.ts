@@ -17,9 +17,15 @@ export interface ReplicaRowChanges {
   deletes: ReplicaRowKey[];
 }
 
-export interface ReplicaHostRows {
+// What a stored row costs without its payload: the cache budgets on this and never holds payloads.
+export interface ReplicaRowSize extends ReplicaRowKey {
+  // UTF-8 byte length of the payload.
+  bytes: number;
+}
+
+export interface ReplicaHostIndex {
   serverId: string;
-  rows: ReplicaRow[];
+  rows: ReplicaRowSize[];
 }
 
 export interface ReplicaRowStore {
@@ -29,7 +35,8 @@ export interface ReplicaRowStore {
     kinds: readonly ReplicaRowKind[],
     ids?: readonly string[],
   ): Promise<ReplicaRow[]>;
-  readAll(): Promise<ReplicaHostRows[]>;
+  // Every stored row's key and payload size, grouped by host, read without loading payloads.
+  readIndex(): Promise<ReplicaHostIndex[]>;
   apply(changes: ReplicaRowChanges): Promise<void>;
   deleteHost(serverId: string): Promise<void>;
   renameHost(oldServerId: string, newServerId: string): Promise<void>;

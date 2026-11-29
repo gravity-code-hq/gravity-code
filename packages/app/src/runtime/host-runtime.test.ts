@@ -23,7 +23,8 @@ import {
   type HostRuntimeControllerDeps,
   type HostRuntimeStorage,
 } from "./host-runtime";
-import type { ReplicaRow, ReplicaRowStore } from "./replica-cache/row-store";
+import { replicaPayloadBytes } from "./replica-cache/payload-bytes";
+import type { ReplicaRow, ReplicaRowSize, ReplicaRowStore } from "./replica-cache/row-store";
 
 import { subscriptionFixture } from "./subscription-fixture";
 
@@ -509,12 +510,12 @@ function createMemoryReplicaRowStore(): ReplicaRowStore {
           (!acceptedIds || acceptedIds.has(row.id)),
       );
     },
-    readAll: async () => {
-      const hosts = new Map<string, ReplicaRow[]>();
-      for (const row of rows.values()) {
-        const hostRows = hosts.get(row.serverId) ?? [];
-        hostRows.push(row);
-        hosts.set(row.serverId, hostRows);
+    readIndex: async () => {
+      const hosts = new Map<string, ReplicaRowSize[]>();
+      for (const { serverId, kind, id, payload } of rows.values()) {
+        const hostRows = hosts.get(serverId) ?? [];
+        hostRows.push({ serverId, kind, id, bytes: replicaPayloadBytes(payload) });
+        hosts.set(serverId, hostRows);
       }
       return [...hosts].map(([serverId, hostRows]) => ({ serverId, rows: hostRows }));
     },
