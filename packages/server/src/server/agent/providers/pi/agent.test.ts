@@ -1751,6 +1751,25 @@ describe("PiRpcAgentSession", () => {
     ]);
   });
 
+  test("reports a rejected Pi capture prompt without an unhandled rejection", async () => {
+    const pi = new FakePi();
+    const session = await createClient(pi).resumeSession({
+      provider: "pi",
+      sessionId: "pi-session-1",
+      nativeHandle: "/tmp/native-pi-session",
+      metadata: { cwd: tmpdir() },
+    });
+    onTestFinished(() => session.close());
+    const runtime = pi.latestSession();
+    const error = new Error("Capture prompt rejected");
+
+    runtime.holdNextPrompt();
+    const assertion = expect(session.streamHistory().next()).rejects.toThrow(error);
+    await runtime.failHeldPrompt(error);
+    await assertion;
+    // Closing rejects the capture result that no caller awaits any more.
+    await session.close();
+  });
   test("reports the persisted Pi entry attached to the submitted message", async () => {
     const pi = new FakePi();
     const client = createClient(pi);
