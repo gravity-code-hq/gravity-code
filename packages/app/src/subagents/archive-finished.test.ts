@@ -437,3 +437,60 @@ describe("createArchiveFinishedSubagents", () => {
     expect(descriptors.get("running")).toBe(running);
   });
 });
+
+describe("closed managed subagents", () => {
+  it("counts a closed child as finished", () => {
+    const archive = createArchiveFinishedSubagents([gravity("closed-child", "closed")], {
+      parentAgentId: "parent",
+      getManagedSubagent: () => undefined,
+      archiveManagedSubagent: async () => undefined,
+      dismissProviderSubagents: () => undefined,
+    });
+
+    expect(archive.getState().eligibleCount).toBe(1);
+  });
+
+  it("archives a closed child instead of skipping it", async () => {
+    const current = new Map([
+      ["closed-child", managed("closed-child", "closed")],
+      ["idle-child", managed("idle-child")],
+    ]);
+    const archived: string[] = [];
+    const archive = createArchiveFinishedSubagents(
+      [gravity("closed-child", "closed"), gravity("idle-child")],
+      {
+        parentAgentId: "parent",
+        getManagedSubagent: (id) => current.get(id),
+        archiveManagedSubagent: async (id) => {
+          archived.push(id);
+        },
+        dismissProviderSubagents: () => undefined,
+      },
+    );
+
+    await expect(archive.archiveFinished()).resolves.toEqual({
+      archivedGravityIds: ["closed-child", "idle-child"],
+      dismissedProviderIds: [],
+      skippedGravityIds: [],
+      failures: [],
+    });
+    expect(archived).toEqual(["closed-child", "idle-child"]);
+  });
+
+  it("still skips a closed child that was resumed and is running by archive time", async () => {
+    const current = new Map([["closed-child", managed("closed-child", "running")]]);
+    const archive = createArchiveFinishedSubagents([gravity("closed-child", "closed")], {
+      parentAgentId: "parent",
+      getManagedSubagent: (id) => current.get(id),
+      archiveManagedSubagent: async () => undefined,
+      dismissProviderSubagents: () => undefined,
+    });
+
+    await expect(archive.archiveFinished()).resolves.toEqual({
+      archivedGravityIds: [],
+      dismissedProviderIds: [],
+      skippedGravityIds: ["closed-child"],
+      failures: [],
+    });
+  });
+});
