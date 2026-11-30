@@ -14,11 +14,11 @@ function createPagingClient() {
     archivedAt: null,
     cwd: "/tmp/project",
     createdAt: `2026-10-0${n}T00:00:00.000Z`,
-    updatedAt: `2026-10-0${n}T00:00:00.000Z`,
+    updatedAt: `2026-10-0${n}T02:00:00.000Z`,
     labels: n === 3 ? { bot: "worker", issue: "42" } : {},
     workspaceId: n === 3 ? "workspace-3" : undefined,
     model: null,
-    lastUserMessageAt: null,
+    lastUserMessageAt: n === 3 ? "2026-10-03T01:00:00.000Z" : null,
     currentModeId: null,
     availableModes: [],
     pendingPermissions: [],
@@ -118,15 +118,23 @@ describe("buildAgentLsFetchOptions", () => {
 });
 
 describe("runLsCommand", () => {
-  it("includes labels and workspace IDs in JSON listings", async () => {
+  it("includes agent snapshot metadata in JSON listings", async () => {
     const result = await listAgents({ daemonTarget, global: true }, async () =>
       createPagingClient(),
     );
     const rows = JSON.parse(render(result, { format: "json" }));
 
     expect(rows).toMatchObject([
-      { name: "agent 3", labels: { bot: "worker", issue: "42" }, workspaceId: "workspace-3" },
-      { name: "agent 2", labels: {}, workspaceId: null },
+      {
+        name: "agent 3",
+        labels: { bot: "worker", issue: "42" },
+        workspaceId: "workspace-3",
+        createdAt: "2026-10-03T00:00:00.000Z",
+        updatedAt: "2026-10-03T02:00:00.000Z",
+        lastUserMessageAt: "2026-10-03T01:00:00.000Z",
+        archivedAt: null,
+      },
+      { name: "agent 2", labels: {}, workspaceId: null, lastUserMessageAt: null },
       { name: "agent 1", labels: {}, workspaceId: null },
     ]);
   });

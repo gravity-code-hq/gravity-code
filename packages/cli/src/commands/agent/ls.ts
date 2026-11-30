@@ -24,8 +24,11 @@ export function addLsOptions(cmd: Command): Command {
     .option("--thinking <id>", "Filter by thinking option ID");
 }
 
-/** Agent list item for display */
-export interface AgentListItem {
+/** Agent list item for structured output and table display. */
+export interface AgentListItem extends Pick<
+  AgentSnapshotPayload,
+  "createdAt" | "updatedAt" | "lastUserMessageAt" | "archivedAt"
+> {
   id: string;
   shortId: string;
   name: string;
@@ -102,6 +105,10 @@ function toListItem(agent: AgentSnapshotPayload): AgentListItem {
     status: agent.status,
     cwd: shortenPath(agent.cwd),
     created: relativeTime(agent.createdAt),
+    createdAt: agent.createdAt,
+    updatedAt: agent.updatedAt,
+    lastUserMessageAt: agent.lastUserMessageAt,
+    archivedAt: agent.archivedAt,
     labels: agent.labels,
     workspaceId: agent.workspaceId ?? null,
   };
