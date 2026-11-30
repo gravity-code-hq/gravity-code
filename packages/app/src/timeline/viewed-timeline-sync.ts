@@ -488,7 +488,7 @@ export function createViewedTimelineSync(ports: ViewedTimelineSyncPorts): Viewed
   let connected = false;
   let observation: {
     handle: ReturnType<ViewedTimelineSyncPorts["observe"]>;
-    agentIds: string[];
+    generation: number;
   } | null = null;
   let disposed = false;
   let desired: string[] = [];
@@ -680,13 +680,15 @@ export function createViewedTimelineSync(ports: ViewedTimelineSyncPorts): Viewed
     if (disposed || !connected) return;
     const generation = membershipGeneration;
     const requested = desired;
-    if (!membershipNeedsRetry && sameAgentIds(requested, observation?.agentIds ?? acknowledged))
-      return;
+    // A request from an earlier generation can have the same IDs after a tab
+    // closes and reopens. Its answer will be ignored, so it cannot satisfy this one.
+    const covered = observation ? observation.generation === generation : requested.length === 0;
+    if (!membershipNeedsRetry && covered) return;
     membershipNeedsRetry = false;
     try {
       const previous = observation;
       const handle = ports.observe(requested);
-      observation = { handle, agentIds: requested };
+      observation = { handle, generation };
       void previous?.handle.release().catch(ports.reportError);
       await handle.ready;
     } catch (error) {
