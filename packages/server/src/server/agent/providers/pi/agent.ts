@@ -1397,7 +1397,6 @@ export class PiRpcAgentSession implements AgentSession {
     this.pendingSteerSubmissions.length = 0;
     this.clearNoTurnBuffers();
     this.activeNoTurnPromptText = payload.text;
-    const shouldProbeForNoTurnPrompt = this.parseSlashCommandInput(payload.text) !== null;
 
     void (async () => {
       try {
@@ -1423,7 +1422,11 @@ export class PiRpcAgentSession implements AgentSession {
           await this.completeNoTurnPrompt(turnId);
           return;
         }
-        if (agentInvoked === undefined && shouldProbeForNoTurnPrompt) {
+        // Pi can acknowledge a prompt as handled even when the extension starts a run.
+        if (
+          agentInvoked === undefined &&
+          (ack.handledByExtension || this.parseSlashCommandInput(payload.text) !== null)
+        ) {
           await this.completePromptIfHandledWithoutTurn(turnId);
         }
       } catch (error) {
