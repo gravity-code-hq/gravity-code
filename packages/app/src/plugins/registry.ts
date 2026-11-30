@@ -97,8 +97,11 @@ export class PluginRegistry {
           timelineRenderers: [],
         };
         runtime = this.dependencies.createRuntime(installation, options.client);
-        const evaluated = runPluginClientBundle(entry.id, entry.clientBundle, runtime, () =>
-          this.publish(),
+        const evaluated = runPluginClientBundle(
+          { serverId, pluginId: entry.id },
+          entry.clientBundle,
+          runtime,
+          () => this.publish(),
         );
         Object.assign(installation, evaluated);
         const gravity = runtime.gravity;

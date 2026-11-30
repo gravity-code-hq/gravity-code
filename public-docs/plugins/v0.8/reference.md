@@ -180,6 +180,19 @@ for the whole project and hides the next mistake. Components import `isAppVisibl
 Use the [settings API](#settings-screens) for typed host-scoped persistence across clients.
 Use `openSettings`, `openSurface`, and `openPanel` for your own registered contributions.
 
+### Uncaught errors
+
+On iOS and Android, React Native treats an error thrown out of a press handler, timer, animation
+frame, or microtask as fatal: a release app terminates. Gravity catches such an error when its stack
+has a frame of plugin code. The app logs `[Plugins] Uncaught error in <host>/<plugin>` and keeps
+running. Render and effect errors stay inside the plugin error boundary.
+
+Gravity finds plugin code by its source URL, `gravity-plugin://<host>/<plugin>/index.client.js`. Code
+that your client bundle compiles with `new Function` gets a source URL too. Other compiled code has
+no source URL on Hermes, so its errors stay fatal. This includes code from `eval`, from
+`globalThis.Function`, and from a `new Function` call inside code that was itself compiled. If you
+compile code that way, end the source with `//# sourceURL=gravity-plugin://<plugin-id>/<file>.js`.
+
 ### Server runtime
 
 Gravity provides `@gravity/plugin`, `@gravity/plugin/server`,

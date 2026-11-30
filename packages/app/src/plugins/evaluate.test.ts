@@ -25,7 +25,7 @@ const runtime = {
 } as unknown as PluginClientRuntime;
 
 function evaluatePluginClientBundle(id: string, source: string) {
-  return runPluginClientBundle(id, source, runtime);
+  return runPluginClientBundle({ serverId: "test-host", pluginId: id }, source, runtime);
 }
 
 function bundle(body: string): string {
@@ -50,7 +50,7 @@ describe("evaluatePluginClientBundle", () => {
     }
     expect(() =>
       runPluginClientBundle(
-        "failed-buttons",
+        { serverId: "test-host", pluginId: "failed-buttons" },
         bundle(`
       plugin.addHeaderButton({ id: "header", workspaceId: "workspace", button: { title: "Header", icon: "Scan", behavior: { kind: "action", onPress() {} } } });
       plugin.addComposerPill({ id: "pill", workspaceId: "workspace", agentId: "agent", button: { title: "Pill", icon: "Scan", behavior: { kind: "action", onPress() {} } } });
@@ -76,7 +76,7 @@ describe("evaluatePluginClientBundle", () => {
   it("returns idempotent removers for every client registration", () => {
     let pillCount = 0;
     const plugin = runPluginClientBundle(
-      "removals",
+      { serverId: "test-host", pluginId: "removals" },
       bundle(`
         function Component() { return null; }
         const schema = { safeParse(value) { return { success: true, data: value }; } };
