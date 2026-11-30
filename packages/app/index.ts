@@ -1,3 +1,7 @@
+// Configure Zod before any other module evaluates. Keep this the first import.
+// oxlint-disable-next-line import/no-unassigned-import -- Configures Zod on import.
+import "./src/polyfills/install-early";
+
 // Polyfill crypto.randomUUID for React Native before any other imports
 import { polyfillCrypto } from "./src/polyfills/crypto";
 polyfillCrypto();
