@@ -226,6 +226,7 @@ export const fr: TranslationResources = {
       removeReview: "Supprimer la pièce jointe de l'avis",
     },
     errors: {
+      removePluginCommandAttachments: "Retirez les pièces jointes pour exécuter /{{command}}.",
       failedToSend: "Échec de l'envoi du message",
       failedToCreateAgent: "Échec de la création de l'agent",
       noHostSelected: "Aucun hôte sélectionné",
