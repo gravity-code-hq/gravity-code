@@ -48,18 +48,32 @@ export function buildDaemonConnectionCommandError(options: ConnectOptions & { er
   return {
     code,
     message: `Cannot connect to daemon at ${describeDaemonTarget(options.target)}: ${message}`,
-    details: describeConnectionRemedy(code, options.target),
+    details: describeConnectionRemedy(code, options.target, message),
   };
 }
 
-function describeConnectionRemedy(code: string, target: DaemonTarget): string {
+function describeConnectionRemedy(code: string, target: DaemonTarget, message: string): string {
   if (code === "AUTH_REQUIRED")
     return "The daemon requires a password. Set GRAVITY_PASSWORD and retry.";
   if (code === "AUTH_FAILED")
     return "The daemon rejected the password. Check GRAVITY_PASSWORD and retry.";
   if (target.kind === "instance")
     return `Start with: gravity daemon start --home ${JSON.stringify(target.home)}`;
+  const tlsUrl =
+    message === "Unexpected server response: 400" ? tlsUrlForBareHost(target.host.trim()) : null;
+  if (tlsUrl)
+    return `The endpoint returned HTTP 400 to a plaintext WebSocket request. If this endpoint uses TLS, use ${tlsUrl}.`;
   return "Check the selected endpoint and credentials. SSH transport does not install or start the daemon.";
+}
+
+function tlsUrlForBareHost(host: string): string | null {
+  // Only a bare host:port can be a mistyped TLS endpoint; URIs, sockets and offers are explicit.
+  if (host.includes("://") || /^[/~\\#]/.test(host)) return null;
+  try {
+    return buildDaemonWebSocketUrl(normalizeHostPort(host), { useTls: true });
+  } catch {
+    return null;
+  }
 }
 
 export function normalizeDaemonHost(raw: string): string | null {
