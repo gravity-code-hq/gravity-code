@@ -31,6 +31,15 @@ const COPIED_STYLES = [
   "paddingLeft",
 ] as const;
 
+function prefixThroughHardLines(text: string, lines: number): string {
+  let lineEnd = -1;
+  for (let line = 0; line < lines; line += 1) {
+    lineEnd = text.indexOf("\n", lineEnd + 1);
+    if (lineEnd === -1) return text;
+  }
+  return text.slice(0, lineEnd + 1);
+}
+
 export function useComposerHeight({
   value,
   textareaRef,
@@ -64,8 +73,23 @@ export function useComposerHeight({
         mirror.style[property] = computedStyle[property];
       }
       mirror.style.width = `${sourceWidth}px`;
-      mirror.value = text.endsWith("\n") ? `${text} ` : text;
-      setBoundedHeight(mirror.scrollHeight);
+      const padding =
+        parseFloat(computedStyle.paddingTop) + parseFloat(computedStyle.paddingBottom);
+      const lineHeight = parseFloat(computedStyle.lineHeight);
+      const { maxHeight: currentMax } = paramsRef.current;
+      // Complete hard lines can prove the height cap. Keep measuring the whole draft when the
+      // prefix cannot prove it.
+      const measuredText =
+        Number.isFinite(currentMax) && lineHeight > 0
+          ? prefixThroughHardLines(text, Math.ceil((currentMax - padding) / lineHeight))
+          : text;
+      mirror.value = measuredText.endsWith("\n") ? `${measuredText} ` : measuredText;
+      let scrollHeight = mirror.scrollHeight;
+      if (measuredText !== text && scrollHeight < currentMax) {
+        mirror.value = text.endsWith("\n") ? `${text} ` : text;
+        scrollHeight = mirror.scrollHeight;
+      }
+      setBoundedHeight(scrollHeight);
     },
     [setBoundedHeight, textareaRef],
   );
