@@ -5,6 +5,10 @@ import { gotoAppShell, openSettings } from "../../app/e2e/support/helpers/app";
 import { expandFolder, openFileExplorer } from "../../app/e2e/support/helpers/file-explorer";
 import { installDesktopRuntime } from "./support/runtime";
 import { clickSettingsBackToWorkspace } from "../../app/e2e/support/helpers/settings";
+import {
+  closeWorkspaceContextMenu,
+  openWorkspaceContextMenu,
+} from "../../app/e2e/support/helpers/sidebar";
 
 interface EditorOpenRecord {
   editorId: string;
@@ -67,7 +71,67 @@ async function expectEditorOpened(input: {
     .toBe(true);
 }
 
+async function installFileManagerRuntime(page: Page, serverId: string) {
+  const recordPath = requireE2EEnv("E2E_EDITOR_RECORD_PATH");
+  await rm(recordPath, { force: true });
+  await installDesktopRuntime(page, {
+    serverId,
+    editorTargets: [
+      {
+        id: "file-manager",
+        label: "Files",
+        kind: "file-manager",
+        icon: { kind: "symbol", name: "folder" },
+      },
+    ],
+    editorRecordPath: recordPath,
+  });
+  return recordPath;
+}
+
+async function openWorkspaceActions(page: Page, workspaceId: string) {
+  const workspaceKey = `${requireE2EEnv("E2E_SERVER_ID")}:${workspaceId}`;
+  await page.getByTestId(`sidebar-workspace-row-${workspaceKey}`).hover();
+  await page.getByTestId(`sidebar-workspace-kebab-${workspaceKey}`).click();
+  await expect(page.getByRole("menuitem", { name: "Copy path", exact: true })).toBeVisible();
+}
+
 test.describe("Workspace open in editor", () => {
+  test("remote workspaces do not offer the local file manager", async ({ page, withWorkspace }) => {
+    await installFileManagerRuntime(page, "another-desktop-daemon");
+    const workspace = await withWorkspace({ prefix: "remote-file-manager-" });
+    await workspace.navigateTo();
+
+    await openWorkspaceContextMenu(page, workspace.workspaceId);
+    await expect(page.getByText("Open in file manager", { exact: true })).toHaveCount(0);
+    await closeWorkspaceContextMenu(page, workspace.workspaceId);
+
+    await openWorkspaceActions(page, workspace.workspaceId);
+    await expect(page.getByRole("menuitem", { name: "Open in file manager" })).toHaveCount(0);
+  });
+
+  test("local workspaces open their folder in the file manager", async ({
+    page,
+    withWorkspace,
+  }) => {
+    const recordPath = await installFileManagerRuntime(page, requireE2EEnv("E2E_SERVER_ID"));
+    const workspace = await withWorkspace({ prefix: "local-file-manager-" });
+    await workspace.navigateTo();
+
+    await openWorkspaceContextMenu(page, workspace.workspaceId);
+    await expect(page.getByText("Open in file manager", { exact: true })).toBeVisible();
+    await closeWorkspaceContextMenu(page, workspace.workspaceId);
+
+    await openWorkspaceActions(page, workspace.workspaceId);
+    await page.getByRole("menuitem", { name: "Open in file manager" }).click();
+    await expectEditorOpened({
+      recordPath,
+      editorId: "file-manager",
+      path: workspace.repoPath,
+      afterCount: 0,
+    });
+  });
+
   test("opens a nested folder in the preferred editor", async ({ page, withWorkspace }) => {
     test.setTimeout(90_000);
 
