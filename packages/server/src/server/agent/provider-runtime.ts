@@ -9,7 +9,7 @@ import type { GravityToolCatalog } from "./tools/types.js";
 
 export interface AgentProviderRuntime {
   snapshotManager: ProviderSnapshotManager;
-  setGravityToolCatalog(catalog: Pick<GravityToolCatalog, "tools"> | null): void;
+  setGravityToolCatalogFactory(factory: (() => Pick<GravityToolCatalog, "tools">) | null): void;
   shutdown(): Promise<void>;
 }
 
@@ -33,7 +33,7 @@ export async function createAgentProviderRuntime(
     let shutdownPromise: Promise<void> | null = null;
     return {
       snapshotManager,
-      setGravityToolCatalog: (catalog) => bridge.setManifestCatalog(catalog),
+      setGravityToolCatalogFactory: (factory) => bridge.setManifestCatalogFactory(factory),
       shutdown: () => {
         shutdownPromise ??= shutdownProviderRuntime(snapshotManager, bridge);
         return shutdownPromise;

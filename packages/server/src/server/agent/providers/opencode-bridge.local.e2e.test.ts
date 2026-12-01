@@ -66,7 +66,7 @@ test("real OpenCode server shares one process while shell.env stays session-scop
   await bridge.start();
   const firstTools = createCallerCatalog("real-agent-one");
   const secondTools = createCallerCatalog("real-agent-two");
-  bridge.setManifestCatalog(firstTools);
+  bridge.setManifestCatalogFactory(() => firstTools);
   const manager = new OpenCodeServerManager({
     logger,
     resolveHomeDir: () => root,

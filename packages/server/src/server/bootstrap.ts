@@ -1487,8 +1487,8 @@ export async function createGravityDaemon(
   const createAgentToolCatalog = (runtime: GravityToolRuntimeContext) =>
     createGravityToolCatalog(createAgentToolHostDependencies(runtime));
   const setAgentProviderToolsEnabled = (enabled: boolean) => {
-    agentProviderRuntime.setGravityToolCatalog(
-      enabled ? createGravityAgentToolManifest(createAgentToolHostDependencies({})) : null,
+    agentProviderRuntime.setGravityToolCatalogFactory(
+      enabled ? () => createGravityAgentToolManifest(createAgentToolHostDependencies({})) : null,
     );
   };
   agentManager.setGravityToolCatalogFactory(createAgentToolCatalog);
