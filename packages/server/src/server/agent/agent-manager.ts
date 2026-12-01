@@ -573,6 +573,19 @@ function attachManagedTurnIdentity(
   }
 }
 
+function streamEventRecordsActivity({
+  event,
+  lifecycle,
+}: {
+  event: AgentStreamEvent;
+  lifecycle: ActiveManagedAgent["lifecycle"];
+}): boolean {
+  // A reopened runtime can announce its thread and replay its token count without a turn.
+  return (
+    event.type !== "thread_started" && (event.type !== "usage_updated" || lifecycle === "running")
+  );
+}
+
 function limitAgentStreamEventContent(event: AgentStreamEvent): AgentStreamEvent {
   return event.type === "timeline"
     ? { ...event, item: limitAgentTimelineItemContent(event.item) }
@@ -1441,6 +1454,7 @@ export class AgentManager {
       ...options,
       lastUsage: record?.lastUsage,
       persistence: handle,
+      restoring: true,
     });
   }
 
@@ -1631,6 +1645,7 @@ export class AgentManager {
         lastUsage: preservedLastUsage,
         lastError: preservedLastError,
         attention: preservedAttention,
+        restoring: true,
       });
     } catch (error) {
       if (closedExisting) {
@@ -3584,6 +3599,11 @@ export class AgentManager {
       lastUsage?: AgentUsage;
       lastError?: string;
       attention?: AttentionState;
+      /**
+       * Bringing a known agent back, rather than starting a new one. Its timestamps come
+       * from what was already recorded, and installing the session is not activity in it.
+       */
+      restoring?: boolean;
       initialTitle?: string | null;
       publishWhenReady?: boolean;
       workspaceId?: string;
@@ -3639,7 +3659,11 @@ export class AgentManager {
       await this.refreshSessionState(managed, { emit: false });
       this.assertAgentRegistrationActive(managed);
       managed.lifecycle = "idle";
-      this.touchUpdatedAt(managed);
+      // Stamping now over a restored timestamp rewrote the workspace's "last used" in the
+      // sidebar every time a chat was reopened.
+      if (!options?.restoring) {
+        this.touchUpdatedAt(managed);
+      }
       await this.persistSnapshot(managed);
       this.assertAgentRegistrationActive(managed);
       this.emitState(managed, { persist: false });
@@ -4273,9 +4297,10 @@ export class AgentManager {
       return false;
     }
 
-    // Only update timestamp for live events, not history replay
     if (!options?.fromHistory) {
-      this.touchUpdatedAt(agent);
+      if (streamEventRecordsActivity({ event, lifecycle: agent.lifecycle })) {
+        this.touchUpdatedAt(agent);
+      }
       if (this.agentStreamCoalescer.handle(agent.id, event)) {
         this.traceCoalescerBuffered(agent, event, eventTurnId);
         return false;
