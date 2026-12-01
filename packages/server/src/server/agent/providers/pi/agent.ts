@@ -1296,6 +1296,9 @@ export class PiRpcAgentSession implements AgentSession {
   private activeNoTurnPromptText: string | null = null;
   private readonly pendingNoTurnOutputs: Array<{ turnId: string; message: string }> = [];
   private activePromptRequestId: string | null = null;
+  // Pi answers `prompt` only after extension preflight (input handlers, the compaction check and
+  // before_agent_start), so events can arrive for a turn whose prompt is still unanswered.
+  private promptPreflight: { turnId: string; sawCustomMessage: boolean } | null = null;
   private readonly pendingPromptResults = new Map<string, boolean>();
   private readonly pendingSteerSubmissions: PiPendingSteerSubmission[] = [];
   private lastKnownThinkingOptionId: string | null;
@@ -1409,7 +1412,11 @@ export class PiRpcAgentSession implements AgentSession {
             return;
           }
         }
-        const ack = await this.runtimeSession.prompt(payload.text, payload.images);
+        const preflight = { turnId, sawCustomMessage: false };
+        this.promptPreflight = preflight;
+        const ack = await this.runtimeSession.prompt(payload.text, payload.images).finally(() => {
+          if (this.promptPreflight === preflight) this.promptPreflight = null;
+        });
         this.activePromptRequestId = ack.requestId ?? null;
         const correlatedResult = ack.requestId
           ? this.pendingPromptResults.get(ack.requestId)
@@ -1422,10 +1429,12 @@ export class PiRpcAgentSession implements AgentSession {
           await this.completeNoTurnPrompt(turnId);
           return;
         }
-        // Pi can acknowledge a prompt as handled even when the extension starts a run.
+        // A custom message or a handled acknowledgment can precede a run started by the extension.
         if (
           agentInvoked === undefined &&
-          (ack.handledByExtension || this.parseSlashCommandInput(payload.text) !== null)
+          (preflight.sawCustomMessage ||
+            ack.handledByExtension ||
+            this.parseSlashCommandInput(payload.text) !== null)
         ) {
           await this.completePromptIfHandledWithoutTurn(turnId);
         }
@@ -2547,7 +2556,12 @@ export class PiRpcAgentSession implements AgentSession {
           item: { type: "assistant_message", text },
         });
       }
-      if (!this.activeTurnStarted) {
+      // An extension can send context from preflight, before Pi answers the prompt. Whether a run
+      // follows is known once Pi answers; startTurn checks then.
+      const preflight = this.promptPreflight;
+      if (preflight && preflight.turnId === turnId) {
+        preflight.sawCustomMessage = true;
+      } else if (!this.activeTurnStarted) {
         this.completeTurn(turnId, []);
       }
       return;
