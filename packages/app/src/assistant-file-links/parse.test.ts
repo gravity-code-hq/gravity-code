@@ -626,7 +626,6 @@ describe("slash-prefixed drive links in Windows workspaces", () => {
     const target = parseAssistantFileLink(href, {
       workspaceRoot,
       decodeHref: true,
-      explicitLink: true,
     });
     expect(target).toMatchObject({ raw: href, path });
     expect(target?.lineStart).toBe(lineStart);
@@ -647,7 +646,6 @@ describe("slash-prefixed drive links in Windows workspaces", () => {
         parseAssistantFileLink("/E:/demo/repo/tools/tool.vbs", {
           workspaceRoot,
           decodeHref: true,
-          explicitLink: true,
         })?.path,
       ).toBe("/E:/demo/repo/tools/tool.vbs");
     },
