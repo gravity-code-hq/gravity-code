@@ -265,7 +265,10 @@ function selectForkContextRows(input: {
  * still running.
  */
 function toolCallAtCheckpoint(item: ToolCallTimelineItem): ToolCallTimelineItem {
-  return { ...item, status: "running", error: null };
+  // Gravity's activity transcript prints a subagent's log, and the latest payload carries what
+  // the subagent wrote after the checkpoint. The earlier log is not recoverable, so drop it.
+  const detail = item.detail.type === "sub_agent" ? { ...item.detail, log: "" } : item.detail;
+  return { ...item, detail, status: "running", error: null };
 }
 
 function trimContextMetadata(value: string | null | undefined): string | null {
