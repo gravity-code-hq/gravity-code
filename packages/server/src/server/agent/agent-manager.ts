@@ -2407,8 +2407,8 @@ export class AgentManager {
    */
   tryRunOutOfBand(agentId: string, prompt: AgentPromptInput, options?: AgentRunOptions): boolean {
     const agent = this.requireSessionAgent(agentId);
-    // A session loaded only to read history has no runtime to command. Decline, so the prompt
-    // takes the stream path, which upgrades the session before running it.
+    // A session loaded only to read history has no runtime to command. startAgentRun
+    // upgrades it before routing a prompt; decline for any caller that did not.
     if (this.historySessions.has(agent.session)) return false;
     const handler = agent.session.tryHandleOutOfBand?.(prompt);
     if (!handler) {
@@ -2520,6 +2520,17 @@ export class AgentManager {
       this.runs.settleForegroundRun(agentId, pendingRun.token);
       throw error;
     }
+  }
+
+  /** True while the agent's session was loaded only to read history and has no runtime. */
+  isHistorySession(agentId: string): boolean {
+    const session = this.agents.get(agentId)?.session;
+    return session ? this.historySessions.has(session) : false;
+  }
+
+  /** Reloads a history-only session as a live one. Throws when the agent cannot run. */
+  async upgradeHistorySession(agentId: string): Promise<void> {
+    await this.ensureInteractiveSession(agentId);
   }
 
   private async ensureInteractiveSession(agentId: string): Promise<ActiveManagedAgent> {

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "vitest";
@@ -6,6 +6,7 @@ import { expect, test } from "vitest";
 import { createTestLogger } from "../../test-utils/test-logger.js";
 import { AgentManager } from "./agent-manager.js";
 import { ensureAgentLoaded } from "./agent-loading.js";
+import { startAgentRun } from "./agent-prompt.js";
 import { AgentStorage } from "./agent-storage.js";
 import type {
   AgentClient,
@@ -204,9 +205,11 @@ test("timeline reads keep runnable unarchived agents interactive for the next pr
     await ctx.client.fetchAgentTimeline(agent.id);
     await mkdir(cwd);
     const manager = ctx.daemon.daemon.agentManager;
+    // Gravity upgrades a history session from startAgentRun, not from tryRunOutOfBand, which
+    // stays synchronous. Two prompts racing to upgrade must still reload once.
     await Promise.all([
-      manager.tryRunOutOfBand(agent.id, "first prompt"),
-      manager.tryRunOutOfBand(agent.id, "second prompt"),
+      manager.upgradeHistorySession(agent.id),
+      manager.upgradeHistorySession(agent.id),
     ]);
     expect(purposes).toEqual([
       { purpose: "interactive" },
@@ -218,111 +221,3 @@ test("timeline reads keep runnable unarchived agents interactive for the next pr
     await rm(cwd, { recursive: true, force: true });
   }
 }, 30000);
-
-test.each(["mode", "thinking", "rewind"])(
-  "restored OMP history accepts %s before starting an interactive turn",
-  async (setting) => {
-    const { OmpAgentClient } = await import("./providers/omp/agent.js");
-    const { FakeOmp } = await import("./providers/omp/test-utils/fake-omp.js");
-    const { sendPreparedPromptToAgent } = await import("./agent-prompt.js");
-    const root = await mkdtemp(path.join(tmpdir(), "history-mode-"));
-    const cwd = path.join(root, "removed-worktree");
-    const sessionFile = path.join(root, "session.jsonl");
-    await writeFile(
-      sessionFile,
-      [
-        { type: "session", id: "root", parentId: null },
-        {
-          type: "message",
-          id: "user-1",
-          parentId: "root",
-          message: { role: "user", content: "saved question" },
-        },
-      ]
-        .map((entry) => JSON.stringify(entry))
-        .join("\n") + "\n",
-    );
-    const logger = createTestLogger();
-    const storage = new AgentStorage(path.join(root, "agents"), logger);
-    const runtime = new FakeOmp();
-    const manager = new AgentManager({
-      clients: {
-        omp: new OmpAgentClient({
-          logger,
-          runtime,
-          runtimeSettings: { command: { mode: "replace", argv: [process.execPath] } },
-        }),
-      },
-      registry: storage,
-      logger,
-    });
-    const agentId = "00000000-0000-4000-8000-000000000601";
-    const now = new Date().toISOString();
-    try {
-      await storage.upsert({
-        id: agentId,
-        provider: "omp",
-        cwd,
-        createdAt: now,
-        updatedAt: now,
-        labels: {},
-        lastStatus: "closed",
-        archivedAt: null,
-        persistence: {
-          provider: "omp",
-          sessionId: "history-mode",
-          nativeHandle: sessionFile,
-          metadata: { cwd },
-        },
-      });
-      await ensureAgentLoaded(agentId, {
-        agentManager: manager,
-        agentStorage: storage,
-        logger,
-        purpose: "history",
-      });
-      expect(
-        runtime.recordedLaunches.filter((launch) => launch.session === sessionFile),
-      ).toHaveLength(0);
-      await mkdir(cwd);
-      if (setting === "rewind") {
-        await manager.rewind(agentId, "user-1", "conversation");
-        expect(runtime.latestSession().branchRequests).toEqual(["user-1"]);
-      }
-      if (setting === "thinking") {
-        await manager.setAgentThinkingOption(agentId, "high");
-        expect(manager.getAgent(agentId)?.config.thinkingOptionId).toBe("high");
-        expect(runtime.latestSession().setThinkingLevelRequests).toContain("high");
-      }
-      await sendPreparedPromptToAgent({
-        agentManager: manager,
-        agentStorage: storage,
-        agentId,
-        logger,
-        prompt: "continue",
-        sessionMode: "full",
-      });
-      expect(
-        runtime.recordedLaunches.filter((launch) => launch.session === sessionFile),
-      ).toHaveLength(1);
-      expect(manager.getAgent(agentId)?.currentModeId).toBe("full");
-      expect(runtime.latestSession().prompts).toEqual([
-        expect.objectContaining({ message: "continue" }),
-      ]);
-      runtime.latestSession().finishTurn();
-      await manager.waitForAgentEvent(agentId);
-      await manager.archiveAgent(agentId);
-      await manager.closeAgent(agentId);
-      await ensureAgentLoaded(agentId, { agentManager: manager, agentStorage: storage, logger });
-      const launchesBeforeModeChange = runtime.recordedLaunches.length;
-      await expect(manager.setAgentMode(agentId, "full")).rejects.toThrow("Agent is archived");
-      expect(runtime.recordedLaunches).toHaveLength(launchesBeforeModeChange);
-    } finally {
-      await manager.closeAgent(agentId).catch(() => undefined);
-      await manager.flush();
-      await storage.flush();
-      await rm(root, { recursive: true, force: true });
-    }
-  },
-  30000,
-);

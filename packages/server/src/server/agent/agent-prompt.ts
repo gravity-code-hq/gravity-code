@@ -24,6 +24,8 @@ export type AgentRunController = Pick<
   | "streamAgent"
 > & {
   reloadAgentSession(agentId: string): Promise<unknown>;
+  isHistorySession?(agentId: string): boolean;
+  upgradeHistorySession?(agentId: string): Promise<void>;
 };
 
 export interface StartAgentRunOptions {
@@ -109,6 +111,12 @@ export async function startAgentRun(
     },
     "agent.session.start_stream.request",
   );
+  // A session loaded only to read history has no runtime. Upgrade it before the prompt is
+  // routed, so out-of-band commands and the run-start wait both see a live session. The
+  // check is synchronous, so an ordinary send pays nothing for it.
+  if (agentManager.isHistorySession?.(agentId)) {
+    await agentManager.upgradeHistorySession?.(agentId);
+  }
   // Out-of-band commands (e.g. /goal pause) must run WITHOUT canceling an
   // in-flight turn — replaceAgentRun would interrupt the running turn. The
   // intercept lives at this layer so it covers every prompt entrypoint.
