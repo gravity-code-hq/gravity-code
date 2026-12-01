@@ -1177,7 +1177,10 @@ export class OmpAgentSession implements AgentSession {
 
   async interrupt(): Promise<void> {
     const turnId = this.activeTurnId;
-    await this.runtimeSession.abort();
+    const runtime = this.runtimeSession;
+    await runtime.abort(
+      () => turnId !== null && this.activeTurnId === turnId && this.runtimeSession === runtime,
+    );
     if (turnId && this.activeTurnId === turnId) {
       this.flushActiveAssistantContent(turnId);
       this.terminalizeActiveWork();
@@ -1814,7 +1817,7 @@ export class OmpAgentSession implements AgentSession {
       return;
     }
     if (isProcessExitEvent(event)) {
-      this.handleProcessExit(event.error);
+      this.handleProcessExit(event.error, event.stopTimedOut === true);
       return;
     }
     if (event.type === "command_output") {
@@ -1861,7 +1864,7 @@ export class OmpAgentSession implements AgentSession {
     this.logger.debug({ event }, "Dropped unknown OMP runtime event");
   }
 
-  private handleProcessExit(error: string): void {
+  private handleProcessExit(error: string, stopped = false): void {
     this.usagePoller.stopTurn();
     this.flushActiveAssistantContent(this.activeTurnId ?? undefined);
     this.activeAssistantMessageId = null;
@@ -1877,12 +1880,11 @@ export class OmpAgentSession implements AgentSession {
     this.activeTurnHasUserMessage = false;
     this.activeTurnTerminalAssistantMessage = null;
     this.clearNoTurnBuffers();
-    this.emit({
-      type: "turn_failed",
-      provider: this.provider,
-      turnId,
-      error,
-    });
+    this.emit(
+      stopped
+        ? { type: "turn_canceled", provider: this.provider, turnId, reason: "interrupted" }
+        : { type: "turn_failed", provider: this.provider, turnId, error },
+    );
   }
 
   private handleSessionEvent(event: OmpAgentSessionEvent): void {

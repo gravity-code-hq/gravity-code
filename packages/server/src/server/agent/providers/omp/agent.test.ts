@@ -839,6 +839,30 @@ describe("OMP agent client and session", () => {
     expect(omp.eventTypes().filter(isTurnLifecycle)).toEqual(["turn_started", "turn_canceled"]);
   });
 
+  test("cancels the active turn when Stop retires an unresponsive OMP process", async () => {
+    const omp = new OmpHarness();
+    await omp.start();
+
+    await omp.requireStartTurn("do something long");
+    const runtime = omp.runtime();
+    runtime.beginTurn();
+    runtime.emit({ type: "process_exit", error: "OMP stopped", stopTimedOut: true });
+
+    expect(omp.eventTypes().filter(isTurnLifecycle)).toEqual(["turn_started", "turn_canceled"]);
+  });
+
+  test("fails the active turn when the OMP process exits on its own", async () => {
+    const omp = new OmpHarness();
+    await omp.start();
+
+    await omp.requireStartTurn("do something long");
+    const runtime = omp.runtime();
+    runtime.beginTurn();
+    runtime.emit({ type: "process_exit", error: "OMP crashed" });
+
+    expect(omp.eventTypes().filter(isTurnLifecycle)).toEqual(["turn_started", "turn_failed"]);
+  });
+
   test("streams OMP content blocks by content index when an earlier thinking delta arrives late", async () => {
     const omp = new OmpHarness();
     await omp.start();
