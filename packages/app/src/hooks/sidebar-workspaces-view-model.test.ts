@@ -516,6 +516,50 @@ describe("shared sidebar workspace model", () => {
     expect(nextEntries.get("srv:two")).not.toBe(previousEntries.get("srv:two"));
   });
 
+  it("keeps the collection when a running agent's update leaves its workspace running", () => {
+    const model = buildSidebarWorkspacePlacementModel({
+      projects: [project({ projectKey: "project", workspaceKeys: ["srv:ws"] })],
+    });
+    const workspaces = new Map([
+      [
+        "ws",
+        workspace({ id: "ws", name: "ws", projectId: "project", projectDisplayName: "project" }),
+      ],
+    ]);
+    const first = agent({ id: "first", workspaceId: "ws", status: "running" });
+    const second = agent({
+      id: "second",
+      workspaceId: "ws",
+      status: "running",
+      updatedAt: new Date(2_000),
+    });
+    const agents = new Map([
+      [first.id, first],
+      [second.id, second],
+    ]);
+    const activity = buildWorkspaceAgentActivityIndex(agents);
+    const previousEntries = buildSidebarWorkspaceEntries({
+      placements: model.workspaces,
+      sessions: [{ serverId: "srv", workspaces, workspaceAgentActivity: activity, agents }],
+    });
+
+    // A usage update moves the first agent's updatedAt past the second's.
+    const nextAgents = new Map([
+      [first.id, { ...first, updatedAt: new Date(3_000) }],
+      [second.id, second],
+    ]);
+    const nextActivity = buildWorkspaceAgentActivityIndex(nextAgents, activity);
+    const nextEntries = buildSidebarWorkspaceEntries({
+      placements: model.workspaces,
+      sessions: [
+        { serverId: "srv", workspaces, workspaceAgentActivity: nextActivity, agents: nextAgents },
+      ],
+      previousEntries,
+    });
+
+    expect(nextEntries).toBe(previousEntries);
+  });
+
   it("keeps a structurally disambiguated project key in status entries", () => {
     const projectKey = "host:srv:project:prj_a";
     const model = buildSidebarWorkspacePlacementModel({
