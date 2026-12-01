@@ -622,6 +622,7 @@ function StatusWorkspaceRowWithMenu({
   const toast = useToast();
   const [isHidingWorkspace, setIsHidingWorkspace] = useState(false);
   const isArchiving = workspace.archivingAt !== null || isHidingWorkspace;
+  const showArchiveIndicator = workspace.archivingAt !== null;
 
   const redirectAfterArchive = useCallback(() => {
     redirectIfArchivingActiveWorkspace({
@@ -703,8 +704,9 @@ function StatusWorkspaceRowWithMenu({
       onPress={onPress}
       onNewAgent={isArchiving ? undefined : onNewAgent}
       isArchiving={isArchiving}
+      showArchiveIndicator={showArchiveIndicator}
       archiveLabel={t("sidebar.workspace.actions.archive")}
-      archiveStatus={isArchiving ? "pending" : "idle"}
+      archiveStatus={showArchiveIndicator ? "pending" : "idle"}
       archivePendingLabel={t("sidebar.workspace.actions.archiving")}
       onArchive={handleArchive}
       onCopyBranchName={workspace.projectKind === "git" ? handleCopyBranchName : undefined}
@@ -734,6 +736,7 @@ interface StatusWorkspaceRowInnerProps {
   onPress: () => void;
   onNewAgent?: () => void;
   isArchiving: boolean;
+  showArchiveIndicator: boolean;
   archiveLabel?: string;
   archiveStatus?: "idle" | "pending" | "success";
   archivePendingLabel?: string;
@@ -781,6 +784,7 @@ function StatusWorkspaceRowInnerContent({
   onPress,
   onNewAgent,
   isArchiving,
+  showArchiveIndicator,
   archiveLabel,
   archiveStatus = "idle",
   archivePendingLabel,
@@ -839,12 +843,17 @@ function StatusWorkspaceRowInnerContent({
   }, [endDragPress]);
 
   return (
-    <SidebarWorkspaceRowFrame workspace={workspace} isDragging={isDragging}>
+    <SidebarWorkspaceRowFrame
+      workspace={workspace}
+      isDragging={isDragging}
+      showArchiveIndicator={showArchiveIndicator}
+    >
       {({ isHovered, contextMenuOpen, onContextMenuOpenChange, hoverHandlers }) => {
         const showShortcut = showShortcutBadge && shortcutNumber !== null;
         const {
           trailingPresentation,
           showKebab: showKebabInSlot,
+          showArchivingSpinner,
           showScrim,
           renderSlot,
           reserveSlotWidth,
@@ -855,6 +864,7 @@ function StatusWorkspaceRowInnerContent({
           isHovered,
           isTouchPlatform,
           showShortcut,
+          showArchiveIndicator,
         });
         const workspaceRowStyle = getStatusWorkspaceRowStyle({
           isPressed,
@@ -912,7 +922,8 @@ function StatusWorkspaceRowInnerContent({
                 serviceSummary={serviceSummary}
                 backdrop={backdrop}
                 isHovered={isHovered}
-                isLoading={isArchiving}
+                isLoading={false}
+                showArchiveIndicator={showArchiveIndicator}
                 shortcutNumber={shortcutNumber}
                 showShortcutBadge={showShortcutBadge}
                 reserveIdleStatusIndicatorSpace={reserveIdleStatusIndicatorSpace}
@@ -924,6 +935,7 @@ function StatusWorkspaceRowInnerContent({
                     trailing={trailing}
                     trailingPresentation={trailingPresentation}
                     showKebab={showKebabInSlot}
+                    showArchivingSpinner={showArchivingSpinner}
                     showScrim={showScrim}
                     reserveSlotWidth={reserveSlotWidth}
                     isPinned={isPinned}
@@ -955,6 +967,7 @@ function StatusWorkspaceActionSlot({
   trailing,
   trailingPresentation,
   showKebab,
+  showArchivingSpinner,
   showScrim,
   reserveSlotWidth,
   isPinned,
@@ -975,6 +988,7 @@ function StatusWorkspaceActionSlot({
   trailing: SidebarWorkspaceTrailing;
   trailingPresentation: SidebarWorkspaceTrailingPresentation;
   showKebab: boolean;
+  showArchivingSpinner: boolean;
   showScrim: boolean;
   reserveSlotWidth: boolean;
   isPinned?: boolean;
@@ -1001,6 +1015,7 @@ function StatusWorkspaceActionSlot({
         visible={kebab.showKebab}
         scrimBackdrop={showScrim ? backdrop : undefined}
         wide={showNewAgent}
+        showArchiveIndicator={showArchivingSpinner}
       >
         {kebab.showKebab && showNewAgent && onNewAgent ? (
           <SidebarWorkspaceNewAgentButton
