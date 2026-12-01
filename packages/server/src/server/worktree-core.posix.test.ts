@@ -1505,7 +1505,11 @@ describe.skipIf(isPlatform("win32"))("worktree-core POSIX-only", () => {
       );
 
       expect(result.worktree.branchName).toBe("feature/base-pr");
-      expect(git(result.worktree.worktreePath, "rev-parse", "HEAD")).toBe(pullRequestHeads.base);
+      expect(
+        execFileSync("git", ["rev-parse", "HEAD"], { cwd: result.worktree.worktreePath })
+          .toString()
+          .trim(),
+      ).toBe(pullRequestHeads.base);
     });
 
     test("creates the agent-create worktree input shape", async () => {
