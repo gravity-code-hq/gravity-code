@@ -1,9 +1,5 @@
 import { z } from "zod";
-import {
-  SessionOutboundMessageSchema,
-  WSHelloRejectedMessageSchema,
-  WSPongMessageSchema,
-} from "../messages.js";
+import { SessionOutboundMessageSchema, WSPongMessageSchema } from "../messages.js";
 
 export const sessionOutboundMessageOptions = SessionOutboundMessageSchema.options;
 
@@ -21,5 +17,4 @@ export const WSOutboundEnvelopeSchema = z.discriminatedUnion("type", [
     type: z.literal("session"),
     message: z.discriminatedUnion("type", [firstSessionTag, ...otherSessionTags]),
   }),
-  WSHelloRejectedMessageSchema,
 ]);
