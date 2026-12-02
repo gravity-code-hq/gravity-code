@@ -231,16 +231,13 @@ export function runReplicaRowStoreContract(
         ],
         deletes: [],
       });
-      await store.apply(
-        {
-          upserts: [
-            row("temporary", "agent", "agent-1", "ü".repeat(3)),
-            row("temporary", "checkpoint", "singleton", '{"a":1}'),
-          ],
-          deletes: [{ serverId: "temporary", kind: "timeline", id: "agent-1" }],
-        },
-        { directoryBaselines: new Set(["temporary"]) },
-      );
+      await store.apply({
+        upserts: [
+          row("temporary", "agent", "agent-1", "ü".repeat(3)),
+          row("temporary", "checkpoint", "singleton", '{"a":1}'),
+        ],
+        deletes: [{ serverId: "temporary", kind: "timeline", id: "agent-1" }],
+      });
       await store.renameHost("temporary", "canonical");
 
       expect(await store.readIndex()).toEqual([
