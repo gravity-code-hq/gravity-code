@@ -622,7 +622,8 @@ function StatusWorkspaceRowWithMenu({
   const toast = useToast();
   const [isHidingWorkspace, setIsHidingWorkspace] = useState(false);
   const isArchiving = workspace.archivingAt !== null || isHidingWorkspace;
-  const showArchiveIndicator = workspace.archivingAt !== null;
+  // The local flag covers the wait for the host to acknowledge, so the spinner shows at once.
+  const showArchiveIndicator = isArchiving;
 
   const redirectAfterArchive = useCallback(() => {
     redirectIfArchivingActiveWorkspace({
