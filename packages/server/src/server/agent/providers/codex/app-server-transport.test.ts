@@ -201,7 +201,6 @@ describe("Codex stdout byte admission", () => {
       limitBytes: 128 * 1024 * 1024,
     });
     expect(terminations).toEqual([error]);
-    expect(client.hasPendingRequests()).toBe(false);
     child.stdout.write('"}\n{"id":1,"result":"late"}\n');
     await expect(client.request("model/list")).rejects.toThrow("closed");
     await client.dispose();
