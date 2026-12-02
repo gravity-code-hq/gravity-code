@@ -2607,16 +2607,10 @@ test("resuming after a queued attention clear keeps the agent read", async () =>
     const handle = manager.getAgent(created.id)!.persistence!;
     await manager.closeAgent(created.id);
     await manager.markAgentUnread(created.id);
-    // A loader read the record before the clear landed, then queued the resume behind it.
-    const unreadAttention = {
-      requiresAttention: true,
-      attentionReason: "finished",
-      attentionTimestamp: new Date(),
-    } as const;
+    // The resume is queued behind the clear. Gravity's resume takes no attention from its
+    // caller, so the agent comes back read.
     const clearing = manager.clearAgentAttention(created.id);
-    const resumed = await manager.resumeAgentFromPersistence(handle, { cwd: workdir }, created.id, {
-      attention: unreadAttention,
-    });
+    const resumed = await manager.resumeAgentFromPersistence(handle, { cwd: workdir }, created.id);
     await clearing;
     expect(resumed.attention.requiresAttention).toBe(false);
     expect((await storage.get(created.id))?.requiresAttention).toBe(false);
