@@ -1,13 +1,27 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, readdir, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import type { Logger } from "pino";
 import {
   StoredScheduleSchema,
   type ScheduleTarget,
   type StoredSchedule,
 } from "@gravity/protocol/schedule/types";
+import { isPathInsideRoot } from "../../utils/path.js";
 import { writeJsonFileAtomic } from "../atomic-file.js";
+
+const SCHEDULE_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
+
+export class InvalidScheduleIdError extends Error {
+  constructor(id: string) {
+    super(`Invalid schedule id: ${JSON.stringify(id)}`);
+    this.name = "InvalidScheduleIdError";
+  }
+}
+
+export function isValidScheduleId(id: string): boolean {
+  return typeof id === "string" && SCHEDULE_ID_PATTERN.test(id);
+}
 
 function generateScheduleId(): string {
   return randomBytes(4).toString("hex");
@@ -97,10 +111,18 @@ function parseStoredSchedule(
   } catch (error) {
     return { success: false, error };
   }
-  return StoredScheduleSchema.safeParse(json);
+  const parsed = StoredScheduleSchema.safeParse(json);
+  if (!parsed.success) {
+    return parsed;
+  }
+  if (!isValidScheduleId(parsed.data.id)) {
+    return { success: false, error: new InvalidScheduleIdError(parsed.data.id) };
+  }
+  return parsed;
 }
 
 export class ScheduleStore {
+  private readonly resolvedDir: string;
   private readonly scheduleMutations = new Map<string, Promise<unknown>>();
   private readonly identityMutations = new Map<string, Promise<unknown>>();
   private reportedInvalidFiles = new Set<string>();
@@ -108,10 +130,23 @@ export class ScheduleStore {
   constructor(
     private readonly dir: string,
     private readonly logger: Logger,
-  ) {}
+  ) {
+    this.resolvedDir = resolve(dir);
+  }
 
   private filePath(id: string): string {
-    return join(this.dir, `${id}.json`);
+    if (!isValidScheduleId(id)) {
+      throw new InvalidScheduleIdError(id);
+    }
+    const resolvedPath = resolve(this.resolvedDir, `${id}.json`);
+    if (
+      !isPathInsideRoot(this.resolvedDir, resolvedPath) ||
+      dirname(resolvedPath) !== this.resolvedDir ||
+      basename(resolvedPath) !== `${id}.json`
+    ) {
+      throw new InvalidScheduleIdError(id);
+    }
+    return resolvedPath;
   }
 
   private async ensureDir(): Promise<void> {
@@ -148,10 +183,15 @@ export class ScheduleStore {
   }
 
   async get(id: string): Promise<StoredSchedule | null> {
+    const filePath = this.filePath(id);
     await this.ensureDir();
     try {
-      const content = await readFile(this.filePath(id), "utf-8");
-      return StoredScheduleSchema.parse(JSON.parse(content));
+      const content = await readFile(filePath, "utf-8");
+      const schedule = StoredScheduleSchema.parse(JSON.parse(content));
+      if (!isValidScheduleId(schedule.id)) {
+        throw new InvalidScheduleIdError(schedule.id);
+      }
+      return schedule;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
         return null;
@@ -167,6 +207,7 @@ export class ScheduleStore {
   }
 
   async update(id: string, updater: ScheduleUpdater): Promise<StoredSchedule | null> {
+    this.filePath(id);
     return this.serializeScheduleMutation(id, async () => {
       const current = await this.get(id);
       if (!current) {
@@ -217,14 +258,16 @@ export class ScheduleStore {
   }
 
   private async write(schedule: StoredSchedule): Promise<void> {
+    const filePath = this.filePath(schedule.id);
     await this.ensureDir();
-    await writeJsonFileAtomic(this.filePath(schedule.id), schedule);
+    await writeJsonFileAtomic(filePath, schedule);
   }
 
   async delete(id: string): Promise<void> {
+    const filePath = this.filePath(id);
     await this.serializeScheduleMutation(id, async () => {
       await this.ensureDir();
-      await rm(this.filePath(id), { force: true });
+      await rm(filePath, { force: true });
     });
   }
 
