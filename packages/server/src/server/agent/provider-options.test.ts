@@ -168,7 +168,10 @@ describe("exact MCP preapproval mappings", () => {
   test("Codex preapproval for an uninjected server uses dotted field keys and empty policy is a no-op", () => {
     expect(applyCodexToolPolicy({}, { preapproved: [] })).toEqual({});
     expect(
-      applyCodexToolPolicy({ "mcp_servers.gravity": { url: "http://127.0.0.1/gravity" } }, hubPolicy),
+      applyCodexToolPolicy(
+        { "mcp_servers.gravity": { url: "http://127.0.0.1/gravity" } },
+        hubPolicy,
+      ),
     ).toEqual({
       "mcp_servers.gravity": { url: "http://127.0.0.1/gravity" },
       "mcp_servers.hub.enabled_tools": ["finish_execution"],
