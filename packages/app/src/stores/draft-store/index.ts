@@ -39,6 +39,7 @@ import { createValidatedPersistStorage } from "@/storage/validated-persist-stora
 export type { DraftInput, DraftLifecycleState } from "./state";
 
 interface DraftStoreActions {
+  getDraftRevision: (draftKey: string) => number;
   getDraftInput: (draftKey: string) => DraftInput | undefined;
   hydrateDraftInput: (input: { draftKey: string }) => Promise<DraftInput | undefined>;
   saveDraftInput: (input: { draftKey: string; draft: DraftInput }) => void;
@@ -254,6 +255,8 @@ export const useDraftStore = create<DraftStore>()(
       drafts: {},
       createModalDraft: null,
       attachmentFocusRequestByDraftKey: {},
+
+      getDraftRevision: (draftKey) => get().drafts[draftKey]?.version ?? 0,
 
       getDraftInput: (draftKey) => {
         const record = get().drafts[draftKey];

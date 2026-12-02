@@ -776,6 +776,7 @@ export function WorkspaceDraftAgentTab({
               onOpenWorkspaceAttachment={handleOpenWorkspaceAttachment}
               onChangeAttachments={draftInput.setAttachments}
               cwd={composerState.workingDir}
+              getDraftRevision={draftInput.getRevision}
               clearDraft={draftInput.clear}
               autoFocus={shouldAutoFocusWorkspaceDraftComposer({ isPaneFocused, isSubmitting })}
               autoFocusKey={String(draftInput.attachmentFocusRequestId)}

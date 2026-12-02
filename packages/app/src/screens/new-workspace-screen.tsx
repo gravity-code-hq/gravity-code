@@ -159,6 +159,7 @@ interface NewWorkspaceScreenProps {
 const NO_TERMINAL_ATTACHMENTS: UserComposerAttachment[] = [];
 function noopChangeAttachments() {}
 function noopClearDraft() {}
+const getTerminalDraftRevision = () => 0;
 
 const PROJECT_ICON_FALLBACK_FONT_SIZE = 10;
 const ThemedChevronDown = withUnistyles(ChevronDown);
@@ -2180,6 +2181,7 @@ export function NewWorkspaceScreen({
                 attachments={NO_TERMINAL_ATTACHMENTS}
                 onChangeAttachments={noopChangeAttachments}
                 cwd={selectedSourceDirectory ?? ""}
+                getDraftRevision={getTerminalDraftRevision}
                 clearDraft={noopClearDraft}
                 autoFocus={terminalTakesPrompt}
                 autoFocusKey={launchFocusKey}
@@ -2208,6 +2210,7 @@ export function NewWorkspaceScreen({
                 onForgeChangeRequestDetected={handleForgeChangeRequestDetected}
                 onForgeChangeRequestAutoAttach={handleForgeChangeRequestAutoAttach}
                 cwd={selectedSourceDirectory ?? ""}
+                getDraftRevision={chatDraft.getRevision}
                 clearDraft={handleClearDraft}
                 autoFocus
                 autoFocusKey={launchFocusKey}
