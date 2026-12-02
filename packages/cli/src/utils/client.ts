@@ -69,8 +69,11 @@ function describeConnectionRemedy(code: string, target: DaemonTarget, message: s
 function tlsUrlForBareHost(host: string): string | null {
   // Only a bare host:port can be a mistyped TLS endpoint; URIs, sockets and offers are explicit.
   if (host.includes("://") || /^[/~\\#]/.test(host)) return null;
+  // A port on its own means 127.0.0.1, the same as when connecting.
+  const normalized = normalizeDaemonHost(host);
+  if (!normalized || normalized.includes("://")) return null;
   try {
-    return buildDaemonWebSocketUrl(normalizeHostPort(host), { useTls: true });
+    return buildDaemonWebSocketUrl(normalizeHostPort(normalized), { useTls: true });
   } catch {
     return null;
   }

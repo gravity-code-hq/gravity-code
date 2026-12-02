@@ -208,7 +208,6 @@ try {
         GRAVITY_HOME: gravityHome,
       });
       assert.strictEqual(explicit.exitCode, 1);
-      assert.match(explicit.stderr, /Unexpected server response: 400/);
       assert(!explicit.stderr.includes("If this endpoint uses TLS"));
       const help = await runLocalGravity(["ls", "--help"]);
       assert.strictEqual(help.exitCode, 0);

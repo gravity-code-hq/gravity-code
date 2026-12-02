@@ -631,7 +631,13 @@ test("Git refresh, command tracing and 10,000 ignored alias events do no synchro
     });
     for (const phase of ["FILTER", "REFRESH"]) {
       const output = stderr.split(`${phase}_START\n`)[1]?.split(`${phase}_END\n`)[0];
-      expect(output, `${phase}: synchronous filesystem IO`).toBe("");
+      // Gravity resolves the git executable with a synchronous PATH search before each spawn
+      // (resolveGitExecutable in run-git-command.ts). Every other synchronous call is a failure.
+      const unexpected = output
+        ?.split(/(?=^\(node:\d+\) WARNING: Detected use of sync API)/m)
+        .filter((warning) => !warning.includes("resolveGitExecutable"))
+        .join("");
+      expect(unexpected, `${phase}: synchronous filesystem IO`).toBe("");
     }
     expect(JSON.parse(stdout.trim().split("\n")[0])).toMatchObject({ fsCalls: 0 });
   }

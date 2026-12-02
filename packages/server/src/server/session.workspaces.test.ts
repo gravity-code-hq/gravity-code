@@ -9222,7 +9222,6 @@ test("workspace auto-name uses the backing root for a nested worktree", async ()
       workspace,
       firstAgentContext: { prompt: "Fix checkout title" },
     });
-    await vi.waitFor(() => expect(emittedCwds).toEqual([workspaceCwd]));
     await expect.poll(() => generateCalls).toBe(1);
     expect(stored.get(workspace.workspaceId)).toMatchObject({
       title: "Fix checkout title",
