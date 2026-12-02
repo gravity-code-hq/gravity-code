@@ -6938,7 +6938,7 @@ test("sending a message times out after 150 seconds without a response", async (
   expect(await outcome).toMatchObject({
     name: "DaemonConnectionError",
     code: "DAEMON_REQUEST_TIMEOUT",
-    message: "No response to send_agent_message_request after 150000ms",
+    message: "Timeout waiting for message (150000ms)",
   });
   expect(client.isConnected).toBe(true);
 });
