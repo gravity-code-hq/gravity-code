@@ -57,21 +57,11 @@ export function listPendingPermissions(agents: AgentSnapshotPayload[]): PermitLs
   };
 }
 
-export interface PermitAgentsClient extends AgentDirectoryClient {
-  supportsBackgroundWorkspaces(): boolean;
-}
+export type PermitAgentsClient = AgentDirectoryClient;
 
-/**
- * Read every agent that can hold a pending permission: all pages, and background agents too,
- * since unattended workers are the ones most likely to be waiting on a prompt.
- */
+/** Read every agent that can hold a pending permission: all pages, not only the first. */
 export function fetchPermitAgents(client: PermitAgentsClient): Promise<AgentSnapshotPayload[]> {
-  return fetchAllAgents(client, {
-    filter: {
-      includeArchived: true,
-      ...(client.supportsBackgroundWorkspaces() ? { includeBackground: true } : {}),
-    },
-  });
+  return fetchAllAgents(client, { filter: { includeArchived: true } });
 }
 
 export interface PermitLsOptions extends CommandOptions {

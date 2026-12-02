@@ -45,11 +45,10 @@ describe("permit allow and deny output", () => {
 });
 
 describe("permit ls agent directory read", () => {
-  function fakeClient(pages: AgentSnapshotPayload[][], supportsBackground: boolean) {
+  function fakeClient(pages: AgentSnapshotPayload[][]) {
     const calls: unknown[] = [];
     return {
       calls,
-      supportsBackgroundWorkspaces: () => supportsBackground,
       async fetchAgents(options?: unknown) {
         calls.push(options);
         const index = calls.length - 1;
@@ -61,27 +60,19 @@ describe("permit ls agent directory read", () => {
     };
   }
 
-  it("includes background agents and reads past the first page", async () => {
-    const backgroundAgent = {
+  it("reads past the first page", async () => {
+    const laterAgent = {
       id: "7b0e3f52-9d1c-4f0a-8a59-0f1d2e3c4b5a",
       pendingPermissions: [writeRequest],
     } as AgentSnapshotPayload;
-    const client = fakeClient([[{ id: agentId } as AgentSnapshotPayload], [backgroundAgent]], true);
+    const client = fakeClient([[{ id: agentId } as AgentSnapshotPayload], [laterAgent]]);
 
     const result = listPendingPermissions(await fetchPermitAgents(client));
 
-    expect(result.data.map((item) => item.agentId)).toEqual([backgroundAgent.id]);
+    expect(result.data.map((item) => item.agentId)).toEqual([laterAgent.id]);
     expect(client.calls).toEqual([
-      expect.objectContaining({ filter: { includeArchived: true, includeBackground: true } }),
+      expect.objectContaining({ filter: { includeArchived: true } }),
       expect.objectContaining({ page: expect.objectContaining({ cursor: "cursor-1" }) }),
     ]);
-  });
-
-  it("leaves background out on hosts without background workspaces", async () => {
-    const client = fakeClient([[agent]], false);
-
-    await fetchPermitAgents(client);
-
-    expect(client.calls).toEqual([expect.objectContaining({ filter: { includeArchived: true } })]);
   });
 });
