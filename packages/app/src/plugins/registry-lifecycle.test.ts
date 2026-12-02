@@ -1,3 +1,4 @@
+import { Session } from "node:inspector/promises";
 import { expect, test } from "vitest";
 import { createGravityApi } from "@gravity/client";
 import { DaemonClient } from "@gravity/client/internal/daemon-client";
@@ -71,4 +72,27 @@ test("an invalid async client entry is disposed and its rejected continuation is
   await expect.poll(() => h.released).toEqual(["async-entry"]);
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(h.plugins.getSnapshot()).toEqual([]);
+});
+
+test("reloading a plugin releases the previous installation", async () => {
+  const h = registry();
+  const options = { client: h.client };
+  const entry = catalog("reloaded", "return function() {};");
+  h.plugins.installCatalog("host", [entry], options);
+  const previous = new WeakRef(h.plugins.getSnapshot()[0]!.lifetime);
+
+  h.plugins.installCatalog("host", [entry], { ...options, replacePluginId: entry.id });
+  expect(h.plugins.getSnapshot()[0]?.lifetime).not.toBe(previous.deref());
+
+  const inspector = new Session();
+  inspector.connect();
+  try {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    await inspector.post("HeapProfiler.collectGarbage");
+    expect(previous.deref() === undefined).toBe(true);
+    expect(h.plugins.getSnapshot()).toHaveLength(1);
+  } finally {
+    inspector.disconnect();
+    h.plugins.removeHost("host");
+  }
 });

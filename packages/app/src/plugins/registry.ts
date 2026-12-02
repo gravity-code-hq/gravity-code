@@ -62,70 +62,9 @@ export class PluginRegistry {
       this.publish();
       for (const plugin of removed) this.dispose(plugin);
     }
-    const installed = catalog.flatMap((entry) => {
-      const key = `${serverId}/${entry.id}`;
-      let runtime: PluginClientRuntime | undefined;
-      let lifetime: AbortController | undefined;
-      try {
-        if (!entry.clientBundle) return [];
-        assertPluginCompatibility({ ...entry, version: this.dependencies.version, runtime: "app" });
-        const existing = preserved.find(
-          (plugin) => plugin.id === entry.id && plugin.clientBundle === entry.clientBundle,
-        );
-        if (existing) {
-          this.evaluationErrors.delete(key);
-          return [existing];
-        }
-        lifetime = new AbortController();
-        const installation: InstalledPlugin = {
-          lifetime,
-          id: entry.id,
-          serverId,
-          clientBundle: entry.clientBundle,
-          requirements: entry.requirements,
-          queryClient: new QueryClient(),
-          cleanup: () => undefined,
-          surfaces: [],
-          settingsScreens: [],
-          sidebarItems: [],
-          workspacePanels: [],
-          commandCenterItems: [],
-          clientSlashCommands: [],
-          attachmentSources: [],
-          themes: [],
-          timelineTransformers: [],
-          timelineRenderers: [],
-        };
-        runtime = this.dependencies.createRuntime(installation, options.client);
-        const evaluated = runPluginClientBundle(
-          { serverId, pluginId: entry.id },
-          entry.clientBundle,
-          runtime,
-          () => this.publish(),
-        );
-        Object.assign(installation, evaluated);
-        const gravity = runtime.gravity;
-        installation.cleanup = async () => {
-          const results = await Promise.allSettled([gravity.dispose(), evaluated.cleanup()]);
-          const failures = results.filter((result) => result.status === "rejected");
-          if (failures.length)
-            throw new AggregateError(
-              failures.map((result) => result.reason),
-              "Plugin cleanup failed",
-            );
-        };
-        this.evaluationErrors.delete(key);
-        return [installation];
-      } catch (error) {
-        lifetime?.abort();
-        void runtime?.gravity
-          .dispose()
-          .catch((failure) => console.warn(`[Plugins] API cleanup failed for ${key}`, failure));
-        this.evaluationErrors.set(key, error instanceof Error ? error.message : String(error));
-        console.warn(`[Plugins] Failed to evaluate ${serverId}/${entry.id}`, error);
-        return [];
-      }
-    });
+    const installed = catalog.flatMap((entry) =>
+      this.installPlugin({ serverId, entry, preserved, client: options.client }),
+    );
     const configuredIds = new Set(catalog.map((entry) => entry.id));
     for (const key of this.evaluationErrors.keys()) {
       if (key.startsWith(`${serverId}/`) && !configuredIds.has(key.slice(serverId.length + 1))) {
@@ -152,6 +91,82 @@ export class PluginRegistry {
     }
     this.byHost.delete(serverId);
     this.publish();
+  }
+
+  // Keep the closures for one installation out of the scope that holds the previous catalog.
+  private installPlugin({
+    serverId,
+    entry,
+    preserved,
+    client,
+  }: {
+    serverId: string;
+    entry: CatalogPlugin;
+    preserved: InstalledPlugin[];
+    client: DaemonClient;
+  }): InstalledPlugin[] {
+    const key = `${serverId}/${entry.id}`;
+    let runtime: PluginClientRuntime | undefined;
+    let lifetime: AbortController | undefined;
+    try {
+      if (!entry.clientBundle) return [];
+      assertPluginCompatibility({ ...entry, version: this.dependencies.version, runtime: "app" });
+      const existing = preserved.find(
+        (plugin) => plugin.id === entry.id && plugin.clientBundle === entry.clientBundle,
+      );
+      if (existing) {
+        this.evaluationErrors.delete(key);
+        return [existing];
+      }
+      lifetime = new AbortController();
+      const installation: InstalledPlugin = {
+        lifetime,
+        id: entry.id,
+        serverId,
+        clientBundle: entry.clientBundle,
+        requirements: entry.requirements,
+        queryClient: new QueryClient(),
+        cleanup: () => undefined,
+        surfaces: [],
+        settingsScreens: [],
+        sidebarItems: [],
+        workspacePanels: [],
+        commandCenterItems: [],
+        clientSlashCommands: [],
+        attachmentSources: [],
+        themes: [],
+        timelineTransformers: [],
+        timelineRenderers: [],
+      };
+      runtime = this.dependencies.createRuntime(installation, client);
+      const evaluated = runPluginClientBundle(
+        { serverId, pluginId: entry.id },
+        entry.clientBundle,
+        runtime,
+        () => this.publish(),
+      );
+      Object.assign(installation, evaluated);
+      const gravity = runtime.gravity;
+      installation.cleanup = async () => {
+        const results = await Promise.allSettled([gravity.dispose(), evaluated.cleanup()]);
+        const failures = results.filter((result) => result.status === "rejected");
+        if (failures.length)
+          throw new AggregateError(
+            failures.map((result) => result.reason),
+            "Plugin cleanup failed",
+          );
+      };
+      this.evaluationErrors.delete(key);
+      return [installation];
+    } catch (error) {
+      lifetime?.abort();
+      void runtime?.gravity
+        .dispose()
+        .catch((failure) => console.warn(`[Plugins] API cleanup failed for ${key}`, failure));
+      this.evaluationErrors.set(key, error instanceof Error ? error.message : String(error));
+      console.warn(`[Plugins] Failed to evaluate ${serverId}/${entry.id}`, error);
+      return [];
+    }
   }
 
   private dispose(plugin: InstalledPlugin): void {
