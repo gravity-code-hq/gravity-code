@@ -144,7 +144,7 @@ export async function expectBothConsecutiveTools(page: Page): Promise<void> {
   await expect(grep).toBeVisible();
 }
 
-async function withDirectoryPlugin(options: {
+export async function withDirectoryPlugin(options: {
   pluginId: string;
   source: string;
   run: () => Promise<void>;
