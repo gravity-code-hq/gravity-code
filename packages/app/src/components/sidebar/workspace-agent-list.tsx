@@ -29,6 +29,7 @@ import { getSidebarRowBackdrop } from "./sidebar-row-backdrop";
 import { SidebarGroupToggleRow } from "./sidebar-group-toggle-row";
 import { useLimitedSidebarGroup } from "./use-limited-sidebar-group";
 import { deriveSidebarSessionList, type SidebarAgent } from "./workspace-agent-model";
+import { SidebarTimestamp } from "./workspace-trailing";
 
 const ThemedArchive = withUnistyles(Archive);
 const ThemedPencil = withUnistyles(Pencil);
@@ -250,6 +251,7 @@ const SidebarAgentRow = memo(function SidebarAgentRow({
       archiveDisabled={archiveDisabled}
       target={target}
       testID={`sidebar-agent-${serverId}:${agent.id}`}
+      lastMessageAt={agent.lastMessageAt}
       serverId={serverId}
       workspaceId={workspaceId}
       selected={selected}
@@ -266,6 +268,7 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
   archiveDisabled = false,
   target,
   testID,
+  lastMessageAt,
   serverId,
   workspaceId,
   selected,
@@ -278,6 +281,8 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
   archiveDisabled?: boolean;
   target: WorkspaceTabTarget;
   testID: string;
+  // When the conversation last heard from the user. Terminals have no such moment.
+  lastMessageAt?: number;
   serverId: string;
   workspaceId: string;
   selected: boolean;
@@ -311,6 +316,11 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
     return entries;
   }, [onRename, onArchive, isArchiving, archiveDisabled, menuTestIDBase, t]);
   const accessibilityState = useMemo(() => ({ selected }), [selected]);
+  const lastMessageDate = useMemo(
+    () => (lastMessageAt === undefined ? null : new Date(lastMessageAt)),
+    [lastMessageAt],
+  );
+  const hasMenu = Boolean(onRename);
   const handlePress = useCallback(() => {
     onWorkspacePress?.();
     navigateToWorkspace({ serverId, workspaceId, target });
@@ -346,10 +356,20 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
         />
         <Text
           numberOfLines={1}
-          style={[styles.title, onRename && styles.titleWithMenu, selected && styles.selectedTitle]}
+          testID="sidebar-conversation-title"
+          style={[
+            styles.title,
+            hasMenu && !lastMessageDate && styles.beforeMenu,
+            selected && styles.selectedTitle,
+          ]}
         >
           {presentation.label}
         </Text>
+        {lastMessageDate ? (
+          <View style={hasMenu && styles.beforeMenu}>
+            <SidebarTimestamp at={lastMessageDate} testID="sidebar-conversation-timestamp" />
+          </View>
+        ) : null}
         {isArchiving ? (
           <View style={styles.menu}>
             <ActivityIndicator
@@ -406,7 +426,8 @@ const styles = StyleSheet.create((theme) => ({
     position: "absolute",
     right: theme.spacing[2],
   },
-  titleWithMenu: { marginRight: 28 },
+  // Whatever sits last in the row keeps clear of the absolutely positioned kebab.
+  beforeMenu: { marginRight: 28 },
   hovered: { backgroundColor: theme.colors.surfaceSidebarHover },
   selected: { backgroundColor: theme.colors.surfaceSidebarSelected },
   pressed: { backgroundColor: theme.colors.surface2 },

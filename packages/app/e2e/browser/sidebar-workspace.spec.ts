@@ -199,11 +199,15 @@ test("workspace sidebar shows six chats, expands, and selects the matching tab",
     const rows = list.locator('[data-testid^="sidebar-agent-"]');
     await expect(rows).toHaveCount(6);
     const newestFirst = [7, 6, 5, 4, 3, 2, 1].map((index) => `Sidebar chat ${index}`);
-    await expect(rows).toHaveText(newestFirst.slice(0, 6));
+    await expect(rows.getByTestId("sidebar-conversation-title")).toHaveText(
+      newestFirst.slice(0, 6),
+    );
     const toggle = page.getByTestId(`sidebar-workspace-agents-toggle-${workspaceKey}`);
     await toggle.click();
     await expect(rows).toHaveCount(7);
-    await expect(rows).toHaveText(newestFirst);
+    await expect(rows.getByTestId("sidebar-conversation-title")).toHaveText(newestFirst);
+    await expect(rows.getByTestId("sidebar-conversation-timestamp")).toHaveCount(7);
+    await expect(rows.getByTestId("sidebar-conversation-timestamp").first()).toBeVisible();
     const rowId = await rows.last().getAttribute("data-testid");
     if (!rowId) throw new Error("Missing sidebar agent identity");
     const selectedRow = page.getByTestId(rowId);
@@ -212,7 +216,7 @@ test("workspace sidebar shows six chats, expands, and selects the matching tab",
     await expect(selectedRow).toHaveAttribute("aria-selected", "true");
     const tab = page.getByTestId(`workspace-tab-agent_${agentId}`).first();
     await expect(tab).toHaveAttribute("aria-selected", "true");
-    await expect(rows).toHaveText(newestFirst);
+    await expect(rows.getByTestId("sidebar-conversation-title")).toHaveText(newestFirst);
     await page.screenshot({ path: testInfo.outputPath("sidebar-agents-expanded.png") });
     await toggle.click();
     await expect(rows).toHaveCount(6);
@@ -252,14 +256,18 @@ test("sidebar renames individual conversations and preserves titles after reload
     await input.fill("  Review feedback  ");
     await renameModalSubmit(page, modal).click();
     await expect(input).toHaveCount(0);
-    await expect(row).toHaveText("Review feedback");
-    await expect(other).toHaveText("Same conversation title");
+    await expect(row.getByTestId("sidebar-conversation-title")).toHaveText("Review feedback");
+    await expect(other.getByTestId("sidebar-conversation-title")).toHaveText(
+      "Same conversation title",
+    );
     await expect(page.getByTestId(`workspace-tab-agent_${first.id}`).first()).toContainText(
       "Review feedback",
     );
     await page.reload();
-    await expect(row).toHaveText("Review feedback");
-    await expect(other).toHaveText("Same conversation title");
+    await expect(row.getByTestId("sidebar-conversation-title")).toHaveText("Review feedback");
+    await expect(other.getByTestId("sidebar-conversation-title")).toHaveText(
+      "Same conversation title",
+    );
     await page.getByTestId(`sidebar-conversation-menu-${first.id}-trigger`).click();
     await expect(page.getByTestId(`sidebar-conversation-menu-${first.id}-archive`)).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("conversation-actions-desktop.png") });
@@ -268,7 +276,7 @@ test("sidebar renames individual conversations and preserves titles after reload
     await input.fill("   ");
     await expect(renameModalSubmit(page, modal)).toBeDisabled();
     await page.getByTestId(`${modal}-cancel`).click();
-    await expect(row).toHaveText("Review feedback");
+    await expect(row.getByTestId("sidebar-conversation-title")).toHaveText("Review feedback");
     await page.screenshot({ path: testInfo.outputPath("sidebar-conversation-renamed.png") });
   } finally {
     await workspace.cleanup();
@@ -300,7 +308,7 @@ test("sidebar conversation rename keeps the draft and shows an error when discon
     await expect(renameModalSubmit(page, modal)).toBeEnabled();
     await page.getByTestId(`${modal}-cancel`).click();
     await expect(input).toHaveCount(0);
-    await expect(page.getByTestId(`sidebar-agent-${getServerId()}:${agent.id}`)).toHaveText(
+    await expect(page.getByTestId(`sidebar-agent-${getServerId()}:${agent.id}`)).toContainText(
       "Original conversation",
     );
   } finally {
@@ -329,9 +337,9 @@ test("sidebar conversation rename works from the compact actions sheet", async (
     await input.fill("Renamed on phone");
     await renameModalSubmit(page, modal).click();
     await expect(input).toHaveCount(0);
-    await expect(page.getByTestId(`sidebar-agent-${getServerId()}:${session.agentId}`)).toHaveText(
-      "Renamed on phone",
-    );
+    await expect(
+      page.getByTestId(`sidebar-agent-${getServerId()}:${session.agentId}`),
+    ).toContainText("Renamed on phone");
     await page.screenshot({ path: testInfo.outputPath("sidebar-conversation-compact.png") });
   } finally {
     await session.cleanup();

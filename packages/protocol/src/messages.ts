@@ -3862,6 +3862,8 @@ export const ServerInfoStatusPayloadSchema = z
         linearIssuePagination: z.boolean().optional(),
         // COMPAT(radar): added in v0.8.6, remove gate after 2027-05-13.
         radar: z.boolean().optional(),
+        // COMPAT(radarActivity): added in v0.8.8, remove gate after 2027-06-01.
+        radarActivity: z.boolean().optional(),
       })
       .optional(),
   })

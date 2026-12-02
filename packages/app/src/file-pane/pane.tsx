@@ -28,6 +28,8 @@ import { useLiveFile } from "./live-file/hook";
 import { useFilePreview } from "./preview-lifecycle/hook";
 import { resolveFilePreviewLifecycle } from "./preview-lifecycle/model";
 import { FilePanelBar } from "./bar";
+import { FileCsvPreview } from "./csv-preview";
+import { csvDelimiterForPath } from "./csv-preview/document";
 import { FileHtmlPreview } from "./html-preview";
 import { FileMarkdownPreview } from "./markdown-preview";
 import { FilePdfPreview } from "./pdf-preview";
@@ -179,6 +181,12 @@ function FilePreviewBody({
         <View style={styles.previewScrollContainer}>
           <FileHtmlPreview html={preview.content ?? ""} testID="file-html-preview" />
         </View>
+      );
+    }
+
+    if (renderKind === "csv") {
+      return (
+        <FileCsvPreview source={preview.content ?? ""} delimiter={csvDelimiterForPath(filePath)} />
       );
     }
 

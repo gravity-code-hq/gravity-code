@@ -20,13 +20,16 @@ import {
 } from "../agent/structured-generation-providers.js";
 import { execCommand } from "../../utils/spawn.js";
 import type { PersistedWorkspaceRecord } from "../workspace-registry.js";
+import type { RadarSlackAction } from "@gravity/protocol/radar/types";
 import { RadarTriageSchema } from "./prompts.js";
-import type {
-  RadarPullRequestState,
-  RadarTaskRunner,
-  RadarTaskRunResult,
-  RadarTriage,
+import {
+  RadarTaskRunError,
+  type RadarPullRequestState,
+  type RadarTaskRunner,
+  type RadarTaskRunResult,
+  type RadarTriage,
 } from "./service.js";
+import { collectSlackActions } from "./slack-actions.js";
 
 type RadarAgentManager = Pick<
   AgentRunController,
@@ -42,6 +45,7 @@ type RadarAgentManager = Pick<
     AgentManager,
     | "createAgent"
     | "getRegisteredProviderIds"
+    | "getTimeline"
     | "hydrateTimelineFromProvider"
     | "resumeAgentFromPersistence"
     | "runAgent"
@@ -105,6 +109,32 @@ export function createRadarTaskRunner(deps: {
     return waitResult.lastMessage ?? "";
   }
 
+  // Radar never talks to Slack, so the conversation's own tool calls are the
+  // only record of what a turn posted there.
+  function readSlackActions(agentId: string, prompt: string): RadarSlackAction[] {
+    try {
+      return collectSlackActions(deps.agentManager.getTimeline(agentId), prompt);
+    } catch (error) {
+      logger.warn({ err: error, agentId }, "Failed to read a radar turn's Slack actions");
+      return [];
+    }
+  }
+
+  /** Runs one turn of a conversation and reads back what it posted, also when the turn fails. */
+  async function traced(
+    agentId: string,
+    prompt: string,
+    turn: () => Promise<string>,
+  ): Promise<Pick<RadarTaskRunResult, "finalText" | "actions">> {
+    try {
+      const finalText = await turn();
+      return { finalText, actions: readSlackActions(agentId, prompt) };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new RadarTaskRunError(message, readSlackActions(agentId, prompt), { cause: error });
+    }
+  }
+
   // Tasks of one radar start side by side. Resolving one at a time keeps the
   // first two tasks on a folder with no workspace from each creating one.
   let resolving: Promise<unknown> = Promise.resolve();
@@ -118,8 +148,9 @@ export function createRadarTaskRunner(deps: {
     if (task.agentId) {
       const record = await deps.agentStorage.get(task.agentId);
       if (record && !record.archivedAt) {
-        const finalText = await resume(task.agentId, prompt);
-        return { agentId: task.agentId, workspaceId: task.workspaceId, finalText };
+        const { agentId } = task;
+        const turn = await traced(agentId, prompt, () => resume(agentId, prompt));
+        return { agentId, workspaceId: task.workspaceId, ...turn };
       }
     }
 
@@ -157,19 +188,18 @@ export function createRadarTaskRunner(deps: {
     if (created.initialPromptError) {
       throw created.initialPromptError;
     }
-    const result = await deps.agentManager.runAgent(agent.id, prompt);
-    const waitResult = await deps.agentManager.waitForAgentEvent(agent.id, {
-      waitForActive: true,
+    const turn = await traced(agent.id, prompt, async () => {
+      const result = await deps.agentManager.runAgent(agent.id, prompt);
+      const waitResult = await deps.agentManager.waitForAgentEvent(agent.id, {
+        waitForActive: true,
+      });
+      if (result.canceled) {
+        throw new Error(`Radar agent ${agent.id} was canceled`);
+      }
+      assertAgentFinished(agent.id, waitResult);
+      return waitResult.lastMessage ?? result.finalText;
     });
-    if (result.canceled) {
-      throw new Error(`Radar agent ${agent.id} was canceled`);
-    }
-    assertAgentFinished(agent.id, waitResult);
-    return {
-      agentId: agent.id,
-      workspaceId: workspace.workspaceId,
-      finalText: waitResult.lastMessage ?? result.finalText,
-    };
+    return { agentId: agent.id, workspaceId: workspace.workspaceId, ...turn };
   };
 }
 

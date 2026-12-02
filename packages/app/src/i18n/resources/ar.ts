@@ -1291,6 +1291,7 @@ export const ar: TranslationResources = {
     newRadar: "رادار جديد",
     views: {
       radars: "الرادارات",
+      activity: "النشاط",
       checks: "الفحوصات",
     },
     states: {
@@ -1355,6 +1356,7 @@ export const ar: TranslationResources = {
       showAll: "عرض كل المهام ({{count}})",
       showFewer: "عرض أقل",
       openAgentLabel: "فتح وكيل {{summary}}",
+      lastReply: "الرد: {{text}}",
       kind: {
         error: "خطأ",
         ticket: "تذكرة",
@@ -1373,6 +1375,25 @@ export const ar: TranslationResources = {
         openAgent: "فتح الوكيل",
         openPullRequest: "فتح PR",
         openSlackMessage: "فتح رسالة Slack",
+      },
+    },
+    activity: {
+      empty: "لا يوجد نشاط في Slack بعد",
+      emptyHint:
+        "تظهر هنا كل جولة لمهمة مع الردود والتفاعلات التي نشرتها. الجولات التي سبقت تحديث هذا المضيف غير مدرجة.",
+      hostUnsupported: "حدّث هذا المضيف لترى ما نشره Radar في Slack.",
+      limited: "عرض أحدث الجولات: {{count}}",
+      noActions: "لم يُنشر شيء في Slack",
+      openReply: "فتح الرد في Slack",
+      step: {
+        start: "مهمة جديدة",
+        followUp: "متابعة",
+        merged: "دُمج PR",
+      },
+      action: {
+        replied: "تم الرد",
+        reacted: "تفاعل بـ {{emoji}}",
+        notSent: "لم يُرسل",
       },
     },
     checks: {
@@ -1400,6 +1421,8 @@ export const ar: TranslationResources = {
         tracked: "قيد التتبع بالفعل",
         handled: "تمت معالجتها بالفعل",
         overLimit: "بانتظار الفحص التالي",
+        waiting: "بانتظار التفاصيل",
+        followUp: "متابعة",
       },
       message: {
         bot: "بوت",
@@ -2175,6 +2198,7 @@ export const ar: TranslationResources = {
       pdfFitWidth: "ملاءمة العرض",
       pdfFailed: "تعذر عرض ملف PDF هذا",
       tooLargeToDisplay: "هذا الملف كبير جدًا بحيث لا يمكن عرضه",
+      csvTruncated: "عرض أول {{shown}} من أصل {{total}} صف. انتقل إلى المصدر لرؤيتها كلها.",
       failedToLoad: "فشل تحميل الملف",
       failedToLoadPreview: "فشل تحميل معاينة الملف",
       editor: {

@@ -7,12 +7,17 @@ import {
   RADAR_CHECK_HISTORY_LIMIT,
   RADAR_LOOK_BACK_MS,
   RADAR_POLL_INTERVAL_MS,
+  RADAR_REVISIT_INTERVAL_MS,
+  RADAR_TASK_TURN_LIMIT,
+  RADAR_WAITING_WINDOW_MS,
+  type RadarSlackAction,
   type StoredRadar,
 } from "@gravity/protocol/radar/types";
 import type { RadarTriageResult } from "./prompts.js";
 import {
   RADAR_MAX_RUNNING_TASKS,
   RadarService,
+  RadarTaskRunError,
   type RadarPullRequestState,
   type RadarTaskRunInput,
   type RadarTriageInput,
@@ -35,11 +40,25 @@ function message(overrides: Partial<TriageMessage> & { ts: string }): TriageMess
     kind: "error",
     handled: false,
     actionable: true,
+    waiting: false,
     reason: "New exception in production",
     summary: "TypeError in checkout",
     text: "TypeError: cannot read properties of undefined (reading 'total')",
     permalink: null,
     ...overrides,
+  };
+}
+
+function slackReply(text: string, threadTs: string): RadarSlackAction {
+  return {
+    id: `call-${text}`,
+    kind: "reply",
+    text,
+    channelId: "C0ALERTS",
+    threadTs,
+    ts: null,
+    permalink: null,
+    ok: true,
   };
 }
 
@@ -62,6 +81,8 @@ describe("RadarService", () => {
   let triageInputs: RadarTriageInput[];
   let runInputs: RadarTaskRunInput[];
   let finalTexts: string[];
+  /** What each run posted to Slack, in run order. A run with no entry posted nothing. */
+  let slackActions: RadarSlackAction[][];
   let pullRequestStates: Map<string, RadarPullRequestState>;
   let service: RadarService;
 
@@ -82,10 +103,11 @@ describe("RadarService", () => {
         runInputs.push(input);
         await input.onAgent({ agentId: AGENT_ID, workspaceId: "ws-radar" });
         const finalText = finalTexts.shift();
+        const actions = slackActions.shift() ?? [];
         if (finalText === undefined) {
-          throw new Error("agent crashed");
+          throw new RadarTaskRunError("agent crashed", actions);
         }
-        return { agentId: AGENT_ID, workspaceId: "ws-radar", finalText };
+        return { agentId: AGENT_ID, workspaceId: "ws-radar", finalText, actions };
       },
       getPullRequestState: async ({ url }) => pullRequestStates.get(url) ?? "unknown",
     });
@@ -109,6 +131,7 @@ describe("RadarService", () => {
     triageInputs = [];
     runInputs = [];
     finalTexts = [];
+    slackActions = [];
     pullRequestStates = new Map();
     service = createService();
   });
@@ -449,7 +472,12 @@ describe("RadarService", () => {
       runTask: () =>
         new Promise((resolve) => {
           releases.push(() =>
-            resolve({ agentId: AGENT_ID, workspaceId: null, finalText: "RADAR: done" }),
+            resolve({
+              agentId: AGENT_ID,
+              workspaceId: null,
+              finalText: "RADAR: done",
+              actions: [],
+            }),
           );
         }),
       getPullRequestState: async () => "unknown",
@@ -724,6 +752,216 @@ describe("RadarService", () => {
     expect((await onlyRadar()).tasks[0].isolation).toBeUndefined();
   });
 
+  describe("messages that were not actionable when first read", () => {
+    const emptyTicket = (overrides: Partial<TriageMessage> = {}) =>
+      message({
+        ts: tsAfter(10),
+        author: "Michelle",
+        isBot: false,
+        kind: "linear",
+        actionable: false,
+        waiting: true,
+        reason: "The ticket has no detail yet",
+        summary: "SPH-1: integrate the updated SOPs",
+        ...overrides,
+      });
+    const later = (ms: number) => new Date(START.getTime() + ms);
+
+    test("a ticket missing detail waits, then becomes a task once the detail is there", async () => {
+      const radar = await createRadar();
+      triageResults.push(triageResult({ messages: [emptyTicket()] }));
+      await service.check(radar.id);
+
+      let checked = await onlyRadar();
+      expect(checked.tasks).toEqual([]);
+      expect(checked.cursorTs).toBe(tsAfter(10));
+      expect(checked.waiting).toMatchObject([
+        { ts: tsAfter(10), threadTs: tsAfter(10), reason: "The ticket has no detail yet" },
+      ]);
+      expect((await service.listChecks(radar.id))[0].messages).toMatchObject([
+        { ts: tsAfter(10), decision: "waiting" },
+      ]);
+
+      now = later(RADAR_REVISIT_INTERVAL_MS);
+      triageResults.push(
+        triageResult({
+          messages: [emptyTicket({ actionable: true, waiting: false, reason: "Files attached" })],
+        }),
+      );
+      await service.check(radar.id);
+
+      expect(triageInputs[1].prompt).toContain(
+        `ts ${tsAfter(10)}, thread_ts ${tsAfter(10)}: SPH-1: integrate the updated SOPs (set aside because: The ticket has no detail yet)`,
+      );
+      checked = await onlyRadar();
+      expect(checked.tasks).toMatchObject([
+        { messageTs: tsAfter(10), kind: "linear", status: "queued", step: "start" },
+      ]);
+      expect(checked.waiting).toEqual([]);
+      expect((await service.listChecks(radar.id))[0].messages).toMatchObject([
+        { ts: tsAfter(10), decision: "task", reason: "Files attached" },
+      ]);
+    });
+
+    test("a waiting message is read again only every revisit interval, without a history line each time", async () => {
+      const radar = await createRadar();
+      triageResults.push(triageResult({ messages: [emptyTicket()] }));
+      await service.check(radar.id);
+
+      // Too soon: triage is not asked, and an answer it volunteers is ignored.
+      now = later(RADAR_POLL_INTERVAL_MS);
+      triageResults.push(
+        triageResult({ messages: [emptyTicket({ actionable: true, waiting: false })] }),
+      );
+      await service.check(radar.id);
+      expect(triageInputs[1].prompt).not.toContain("Waiting messages");
+      expect((await onlyRadar()).tasks).toEqual([]);
+
+      now = later(RADAR_REVISIT_INTERVAL_MS);
+      triageResults.push(triageResult({ messages: [emptyTicket()] }));
+      await service.check(radar.id);
+      expect(triageInputs[2].prompt).toContain("Waiting messages");
+      expect((await onlyRadar()).waiting).toHaveLength(1);
+      expect((await service.listChecks(radar.id))[0].messages).toEqual([]);
+    });
+
+    test("a waiting message that turns out not to be work is dropped", async () => {
+      const radar = await createRadar();
+      triageResults.push(triageResult({ messages: [emptyTicket()] }));
+      await service.check(radar.id);
+
+      now = later(RADAR_REVISIT_INTERVAL_MS);
+      triageResults.push(
+        triageResult({
+          messages: [emptyTicket({ waiting: false, reason: "Ticket was cancelled" })],
+        }),
+      );
+      await service.check(radar.id);
+
+      const checked = await onlyRadar();
+      expect(checked.waiting).toEqual([]);
+      expect(checked.tasks).toEqual([]);
+      expect((await service.listChecks(radar.id))[0].messages).toMatchObject([
+        { decision: "not_actionable", reason: "Ticket was cancelled" },
+      ]);
+    });
+
+    test("a message stops waiting after the waiting window", async () => {
+      const radar = await createRadar();
+      triageResults.push(triageResult({ messages: [emptyTicket()] }));
+      await service.check(radar.id);
+
+      now = later(RADAR_WAITING_WINDOW_MS + 1);
+      triageResults.push(triageResult());
+      await service.check(radar.id);
+
+      expect(triageInputs[1].prompt).not.toContain(`ts ${tsAfter(10)}, thread_ts`);
+      expect((await onlyRadar()).waiting).toEqual([]);
+    });
+
+    test("chatter from a person never waits", async () => {
+      const radar = await createRadar();
+      triageResults.push(
+        triageResult({ messages: [emptyTicket({ kind: "error", summary: "Is prod down?" })] }),
+      );
+      await service.check(radar.id);
+
+      expect((await onlyRadar()).waiting).toEqual([]);
+      expect((await service.listChecks(radar.id))[0].messages).toMatchObject([
+        { decision: "not_actionable" },
+      ]);
+    });
+
+    test("a reply that hands over work in an older thread becomes a task", async () => {
+      const radar = await createRadar();
+      const chatter = { author: "Chris", isBot: false, kind: "other" as const, actionable: false };
+      triageResults.push(
+        triageResult({
+          messages: [
+            message({ ts: tsAfter(10), ...chatter }),
+            message({ ts: tsAfter(40), ...chatter }),
+          ],
+        }),
+      );
+      await service.check(radar.id);
+      const handOff = message({
+        ts: tsAfter(30),
+        threadTs: tsAfter(10),
+        author: "Linear",
+        kind: "linear",
+        summary: "Linear created SPH-2 in the thread",
+      });
+
+      // An ordinary check does not look at older threads.
+      now = later(RADAR_POLL_INTERVAL_MS);
+      triageResults.push(triageResult({ messages: [handOff] }));
+      await service.check(radar.id);
+      expect(triageInputs[1].prompt).not.toContain("Older threads");
+      expect((await onlyRadar()).tasks).toEqual([]);
+
+      now = later(RADAR_REVISIT_INTERVAL_MS);
+      triageResults.push(triageResult({ messages: [handOff] }));
+      await service.check(radar.id);
+
+      expect(triageInputs[2].prompt).toContain("Older threads");
+      const checked = await onlyRadar();
+      expect(checked.tasks).toMatchObject([
+        { messageTs: tsAfter(30), threadTs: tsAfter(10), kind: "linear", status: "queued" },
+      ]);
+      // A reply is not a top-level message, so the cursor stays where it was.
+      expect(checked.cursorTs).toBe(tsAfter(40));
+
+      // The same reply reported on the next revisit is already tracked.
+      now = later(RADAR_REVISIT_INTERVAL_MS * 2);
+      triageResults.push(triageResult({ messages: [handOff] }));
+      await service.check(radar.id);
+      expect((await onlyRadar()).tasks).toHaveLength(1);
+    });
+
+    test("a work reply in the thread of a skipped task goes back into its conversation", async () => {
+      const radar = await createRadar();
+      triageResults.push(
+        triageResult({ messages: [message({ ts: tsAfter(10) }), message({ ts: tsAfter(40) })] }),
+      );
+      await service.check(radar.id);
+      finalTexts.push("RADAR: skipped not enough detail", "RADAR: done");
+      await service.runNextTask(radar.id);
+      await service.runNextTask(radar.id);
+      expect((await onlyRadar()).tasks).toMatchObject([{ status: "skipped" }, { status: "done" }]);
+
+      now = later(RADAR_REVISIT_INTERVAL_MS);
+      triageResults.push(
+        triageResult({
+          messages: [
+            message({ ts: tsAfter(30), threadTs: tsAfter(10), text: "Traceback with the detail" }),
+          ],
+        }),
+      );
+      await service.check(radar.id);
+
+      expect((await onlyRadar()).tasks[0]).toMatchObject({
+        status: "queued",
+        step: "follow_up",
+        followUp: { ts: tsAfter(30), text: "Traceback with the detail" },
+        threadCursorTs: tsAfter(30),
+        error: null,
+      });
+      expect((await onlyRadar()).tasks).toHaveLength(2);
+    });
+
+    test("a check the user asks for also reads waiting messages and older threads", async () => {
+      const radar = await createRadar();
+      triageResults.push(triageResult({ messages: [emptyTicket()] }));
+      await service.check(radar.id);
+
+      triageResults.push(triageResult());
+      await service.checkNow(radar.id);
+      await service.idle();
+
+      expect(triageInputs[1].prompt).toContain("Waiting messages");
+    });
+  });
+
   test("a task left running by a daemon restart is failed on start", async () => {
     const radar = await createRadar();
     triageResults.push(triageResult({ messages: [message({ ts: tsAfter(10) })] }));
@@ -737,7 +975,12 @@ describe("RadarService", () => {
       runTask: (input) =>
         new Promise((resolve) => {
           release = () =>
-            resolve({ agentId: AGENT_ID, workspaceId: null, finalText: "RADAR: done" });
+            resolve({
+              agentId: AGENT_ID,
+              workspaceId: null,
+              finalText: "RADAR: done",
+              actions: [],
+            });
           void input;
         }),
       getPullRequestState: async () => "unknown",
@@ -749,11 +992,139 @@ describe("RadarService", () => {
     await restarted.start();
     await restarted.stop();
 
-    expect((await onlyRadar()).tasks[0]).toMatchObject({
+    const task = (await onlyRadar()).tasks[0];
+    expect(task).toMatchObject({
       status: "failed",
       error: "Daemon restarted before the task finished",
     });
+    expect(task.turns).toMatchObject([
+      {
+        step: "start",
+        outcome: "failed",
+        note: "Daemon restarted before the task finished",
+        actions: [],
+      },
+    ]);
     release();
     await running;
+  });
+
+  describe("the trace of what a task did in Slack", () => {
+    const prUrl = "https://github.com/acme/shop/pull/7";
+    const question = {
+      threadTs: tsAfter(10),
+      ts: tsAfter(60),
+      author: "Dana",
+      text: "Can you explain why this started today?",
+    };
+
+    async function startTask(): Promise<StoredRadar> {
+      const radar = await createRadar();
+      triageResults.push(
+        triageResult({
+          messages: [message({ ts: tsAfter(10), permalink: "https://acme.slack.com/p10" })],
+        }),
+      );
+      await service.check(radar.id);
+      return radar;
+    }
+
+    test("every turn keeps what it posted, what it answered, and how it ended", async () => {
+      const radar = await startTask();
+      const firstReply = slackReply(`Null total on empty carts. ${prUrl}`, tsAfter(10));
+      finalTexts.push(`RADAR: pr ${prUrl}`);
+      slackActions.push([firstReply]);
+      now = new Date(START.getTime() + 60_000);
+      await service.runNextTask(radar.id);
+
+      triageResults.push(triageResult({ followUps: [question] }));
+      await service.check(radar.id);
+      const answer = slackReply("It started with yesterday's deploy.", tsAfter(10));
+      finalTexts.push(`RADAR: pr ${prUrl}`);
+      slackActions.push([answer]);
+      await service.runNextTask(radar.id);
+
+      const task = (await onlyRadar()).tasks[0];
+      expect(task.turns).toMatchObject([
+        {
+          step: "start",
+          startedAt: now.toISOString(),
+          endedAt: now.toISOString(),
+          followUp: null,
+          outcome: "pr",
+          note: null,
+          actions: [firstReply],
+        },
+        {
+          step: "follow_up",
+          followUp: { ts: question.ts, author: "Dana", text: question.text },
+          outcome: "pr",
+          actions: [answer],
+        },
+      ]);
+    });
+
+    test("the check history names the thread reply it sent back to a task", async () => {
+      const radar = await startTask();
+      finalTexts.push("RADAR: done");
+      await service.runNextTask(radar.id);
+      const taskId = (await onlyRadar()).tasks[0].id;
+
+      triageResults.push(triageResult({ followUps: [question] }));
+      await service.check(radar.id);
+
+      const [check] = await service.listChecks(radar.id);
+      expect(check.followUps).toBe(1);
+      expect(check.followUpMessages).toEqual([
+        {
+          ...question,
+          taskId,
+          summary: "TypeError in checkout",
+          permalink: "https://acme.slack.com/p10",
+        },
+      ]);
+    });
+
+    test("a turn that failed after replying keeps the reply", async () => {
+      const radar = await startTask();
+      const reply = slackReply("Looking into the null total.", tsAfter(10));
+      slackActions.push([reply]);
+
+      await service.runNextTask(radar.id);
+
+      expect((await onlyRadar()).tasks[0].turns).toMatchObject([
+        { step: "start", outcome: "failed", note: "agent crashed", actions: [reply] },
+      ]);
+    });
+
+    test("a skipped turn records the reason and that nothing was posted", async () => {
+      const radar = await startTask();
+      finalTexts.push("RADAR: skipped already resolved in thread");
+
+      await service.runNextTask(radar.id);
+
+      expect((await onlyRadar()).tasks[0].turns).toMatchObject([
+        { outcome: "skipped", note: "already resolved in thread", actions: [] },
+      ]);
+    });
+
+    test("only the newest turns of a task are kept", async () => {
+      const radar = await startTask();
+      finalTexts.push("RADAR: done");
+      await service.runNextTask(radar.id);
+
+      for (let index = 1; index <= RADAR_TASK_TURN_LIMIT; index += 1) {
+        triageResults.push(triageResult({ followUps: [{ ...question, ts: tsAfter(60 + index) }] }));
+        await service.check(radar.id);
+        finalTexts.push("RADAR: done");
+        await service.runNextTask(radar.id);
+      }
+
+      const turns = (await onlyRadar()).tasks[0].turns ?? [];
+      expect(turns).toHaveLength(RADAR_TASK_TURN_LIMIT);
+      // The oldest turn kept is a follow-up: the first turn was dropped.
+      expect(turns[0]?.step).toBe("follow_up");
+      expect(turns.at(-1)?.followUp?.ts).toBe(tsAfter(60 + RADAR_TASK_TURN_LIMIT));
+    });
   });
 });

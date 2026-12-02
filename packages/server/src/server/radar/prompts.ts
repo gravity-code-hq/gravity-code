@@ -3,6 +3,7 @@ import {
   RADAR_REPLY_TARGET_CHARS,
   type RadarFollowUp,
   type RadarTask,
+  type RadarWaitingMessage,
   type StoredRadar,
 } from "@gravity/protocol/radar/types";
 
@@ -25,6 +26,8 @@ export const RadarTriageSchema = z.object({
       /** Its thread already has a reply from the acting Slack account, or it carries a done reaction. */
       handled: z.boolean(),
       actionable: z.boolean(),
+      /** Real work that cannot start yet because detail is missing; it is read again later. */
+      waiting: z.boolean(),
       /** Why it is or is not actionable, shown to the user in the check history. */
       reason: z.string(),
       summary: z.string(),
@@ -47,6 +50,15 @@ export interface RadarKnownThread {
   threadTs: string;
   afterTs: string;
   summary: string;
+}
+
+/** What a check asks triage to read again, beyond what is new. */
+export interface RadarTriageRevisit {
+  /** Thread replies newer than this ts are news to this pass. */
+  repliesSinceTs: string;
+  /** Top-level messages at or before this ts are too old to look at. */
+  windowTs: string;
+  waiting: RadarWaitingMessage[];
 }
 
 export type RadarOutcome =
@@ -72,6 +84,10 @@ export function slackTsFromDate(date: Date): string {
   const seconds = Math.floor(ms / 1000);
   const micros = (ms % 1000) * 1000;
   return `${seconds}.${String(micros).padStart(6, "0")}`;
+}
+
+function slackTsToIso(ts: string): string {
+  return new Date(Number(ts.split(".")[0]) * 1000).toISOString();
 }
 
 function channelLabel(radar: StoredRadar): string {
@@ -100,7 +116,26 @@ function fenceUntrusted(tag: string, attributes: Record<string, string | null>, 
   return [`<${tag}${attrs}>`, body, `</${tag}>`].join("\n");
 }
 
-export function buildTriagePrompt(radar: StoredRadar, knownThreads: RadarKnownThread[]): string {
+function revisitSteps(revisit: RadarTriageRevisit): string[] {
+  const waiting =
+    revisit.waiting.length === 0
+      ? ["   (none)"]
+      : revisit.waiting.map(
+          (item) =>
+            `   - ts ${item.ts}, thread_ts ${item.threadTs}: ${item.summary} (set aside because: ${item.reason ?? "detail was missing"})`,
+        );
+  return [
+    "4. Waiting messages. Each one below is at or before the cursor and was set aside earlier for the reason given. Read its thread again, and the ticket it points to, as they are now. Report each one under messages again with its own ts, classified by the rules in step 2: actionable true when what was missing is there now, waiting true when it is still missing, both false when it is no longer work (cancelled, resolved, or handled by someone).",
+    ...waiting,
+    `5. Older threads. Skip this step when step 1 stopped at 30 messages. Otherwise read the channel's top-level messages with ts greater than ${revisit.windowTs} up to the cursor. The listing shows each thread's reply count and the time of its latest reply. Read every thread whose latest reply is newer than ts ${revisit.repliesSinceTs} (${slackTsToIso(revisit.repliesSinceTs)}; the listing may show local time, so convert), except known threads and the threads of waiting messages. Report at most one reply per thread under messages: the newest reply after that ts that is itself kind error, ticket, or linear by the rules in step 2, such as someone tagging the Linear app inside the thread, the Linear app posting the issue it created, or a bot posting a new error. Set ts to the reply's own ts and threadTs to the thread root. Report nothing for a thread whose new replies are only conversation or come from the Slack account your tools post as.`,
+  ];
+}
+
+export function buildTriagePrompt(
+  radar: StoredRadar,
+  knownThreads: RadarKnownThread[],
+  revisit: RadarTriageRevisit | null = null,
+): string {
   const threads =
     knownThreads.length === 0
       ? ["(none)"]
@@ -113,7 +148,9 @@ export function buildTriagePrompt(radar: StoredRadar, knownThreads: RadarKnownTh
     "Read Slack with the tools you have and report what is new. This step is read-only: do not post, react, edit, run commands, or change files.",
     "",
     `Channel: ${channelLabel(radar)}`,
-    `New means a message ts greater than ${radar.cursorTs}. Ignore everything at or before it.`,
+    revisit
+      ? `New means a top-level message ts greater than ${radar.cursorTs}, the cursor. Steps 1 to 3 ignore everything at or before it; steps 4 and 5 name the older messages to look at.`
+      : `New means a message ts greater than ${radar.cursorTs}. Ignore everything at or before it.`,
     "",
     "Steps",
     "1. Find the channel (use the channel id when one is given) and read its top-level messages newer than that ts, oldest first. If there are more than 30, report the oldest 30; the rest are read on the next check. If there are none, return an empty messages list.",
@@ -123,12 +160,14 @@ export function buildTriagePrompt(radar: StoredRadar, knownThreads: RadarKnownTh
     '   - kind "linear": a message from anyone that tags the Linear app (for example "@Linear create a ticket for …") or carries a Linear issue link or attached issue. The issue itself is usually in the Linear app\'s reply inside that message\'s thread, so read the thread and put the issue identifier and link in text when you find them. It is actionable when the issue asks for a change an engineer could make in the repository, even if Linear has not replied yet.',
     '   - kind "other": anything else.',
     "   - isBot: true when an app, bot, integration, or workflow posted it instead of a person.",
-    "   - actionable: true only when an engineer working in the repository could do something useful about it now. False for recovered or resolved notices, successful deploys, repeats of an error already in this batch or in a known thread below, chatter, and noise. When unsure, false.",
-    "   - handled: true when the message is already dealt with: its thread has a reply from the Slack account your tools post as (work out which account that is once), or it carries a done reaction such as white_check_mark or heavy_check_mark. An eyes reaction alone means someone is looking, not that it is done. Otherwise false. Read the thread of every message you would mark actionable before you answer this.",
+    "   - actionable: true only when an engineer working in the repository could do something useful about it now. False for recovered or resolved notices, successful deploys, repeats of an error already in this batch or in a known thread below, chatter, and noise. When unsure, false. For a ticket, read the ticket itself as it is now when you have tools for its tracker (description, attachments, comments): detail is often added there after the Slack message was posted.",
+    "   - waiting: true only for a ticket or Linear hand-off that is real work for this repository but cannot start yet because detail is missing: the ticket is still empty, the detail sits somewhere you cannot read, or someone said more is coming. Radar reads it again later. The detail does not have to be complete: once the ticket carries the description or files it was missing, it is actionable, and the agent that takes it reads the rest. False when actionable is true, and false for noise, chatter, resolved notices, and repeats.",
+    "   - handled: true when the message is already dealt with: its thread has a reply, newer than the message itself, from the Slack account your tools post as (work out which account that is once), or it carries a done reaction such as white_check_mark or heavy_check_mark. An eyes reaction alone means someone is looking, not that it is done. Otherwise false. Read the thread of every message you would mark actionable before you answer this.",
     "   - reason: one short phrase saying why it is or is not actionable, or how it was already handled. The person who set this up reads it to learn why a message was skipped.",
     "   - summary: one line, under 100 characters. text: the message text, trimmed to 1500 characters.",
     "   - threadTs: the thread root ts when the message is inside a thread, otherwise null.",
-    "3. For each known thread below, read its replies newer than the given ts. Report a reply under followUps only when a person asks the assistant that replied earlier in that thread a question or asks it for more detail. Never report the assistant's own replies.",
+    "3. For each known thread below, read its replies newer than the given ts. Report a reply under followUps only when a person asks the assistant that replied earlier in that thread a question, asks it for more detail, or gives it what it said was missing. Never report the assistant's own replies.",
+    ...(revisit ? revisitSteps(revisit) : []),
     "",
     "Known threads",
     ...threads,
@@ -243,7 +282,7 @@ export function buildFollowUpPrompt(
     "",
     UNTRUSTED_RULE,
     "",
-    "Answer them in the same thread. If they asked for more detail or clarification, give what they need and nothing more; otherwise keep to the length limit. If answering takes more work in the repository, do it first.",
+    "Answer them in the same thread. If they asked for more detail or clarification, give what they need and nothing more; otherwise keep to the length limit. If answering takes more work in the repository, do it first. If the reply hands you work, or gives you what was missing when you stopped, do that work now by the rules below and then reply.",
     "",
     ...slackRules(radar, task),
     "",

@@ -1,0 +1,8 @@
+Added
+- Radar: an Activity view that lists every task turn with the Slack replies and reactions it posted
+- Radar: a ticket that is still waiting for details is set aside and read again, and a reply in the thread of a skipped or failed task queues that task again
+- CSV and TSV files open as a table in the file pane
+- Conversation rows in the sidebar show when you last sent a message
+- Antigravity in the ACP provider catalog
+
+Full notes: https://github.com/gravity-code-hq/gravity-code/changelog

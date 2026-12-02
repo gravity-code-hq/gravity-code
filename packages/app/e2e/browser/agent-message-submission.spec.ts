@@ -353,7 +353,7 @@ async function replaySteeredSleepTurnInBrowser(
     await submitMessage(page, "hello");
 
     await expect(page.getByText("hello", { exact: true })).toHaveCount(1);
-    await expect(page.getByRole("button", { name: /^Worked for/ })).toHaveCount(0);
+    await expect(page.getByTestId("assistant-turn-footer-label")).toHaveCount(0);
     await expectInFlightForkAvailable(page);
 
     await gate.waitForHeldServerMessage();
@@ -361,7 +361,10 @@ async function replaySteeredSleepTurnInBrowser(
     await agent.client.waitForFinish(agent.agentId, 30_000);
 
     await expect(page.getByText("hello", { exact: true })).toHaveCount(1);
-    await expect(page.getByRole("button", { name: /^Worked for/ })).toHaveCount(1);
+    // Duration and end time are both on screen without hovering anything.
+    await expect(page.getByTestId("assistant-turn-footer-label")).toHaveText(/^Worked for .+ · .+/);
+    await expect(page.getByTestId("user-message-trailing-row").last()).toHaveCSS("opacity", "1");
+    await expect(page.getByTestId("user-message-timestamp").last()).toBeVisible();
     await expect(page.getByRole("button", { name: "Fork chat" }).last()).toBeVisible();
   } finally {
     gate.restore();

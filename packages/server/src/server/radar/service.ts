@@ -6,13 +6,20 @@ import {
   RADAR_DEFAULT_PROVIDER,
   RADAR_LOOK_BACK_MS,
   RADAR_POLL_INTERVAL_MS,
+  RADAR_REVISIT_INTERVAL_MS,
+  RADAR_TASK_TURN_LIMIT,
+  RADAR_WAITING_WINDOW_MS,
   normalizeRadarChannel,
   type CreateRadarInput,
   type RadarCheck,
+  type RadarCheckFollowUp,
   type RadarCheckMessage,
+  type RadarSlackAction,
   type RadarStatus,
   type RadarTask,
   type RadarTaskStep,
+  type RadarTaskTurn,
+  type RadarWaitingMessage,
   type StoredRadar,
   type UpdateRadarInput,
 } from "@gravity/protocol/radar/types";
@@ -25,6 +32,7 @@ import {
   parseRadarOutcome,
   slackTsFromDate,
   type RadarKnownThread,
+  type RadarTriageRevisit,
   type RadarTriageResult,
 } from "./prompts.js";
 import { RadarCheckStore, RadarStore } from "./store.js";
@@ -39,6 +47,7 @@ const MAX_QUEUED_TASKS = 6;
 // checkout is shared, so the prompt keeps every code change in a git worktree.
 export const RADAR_MAX_RUNNING_TASKS = 10;
 const MAX_KNOWN_THREADS = 8;
+const MAX_WAITING_MESSAGES = 8;
 const KNOWN_THREAD_WINDOW_MS = 48 * 60 * 60 * 1000;
 
 export type RadarPullRequestState = "open" | "merged" | "closed" | "unknown";
@@ -65,8 +74,22 @@ export interface RadarTaskRunInput {
 
 export interface RadarTaskRunResult extends RadarTaskAgentIds {
   finalText: string;
+  /** What the turn posted to Slack, oldest first. */
+  actions: RadarSlackAction[];
 }
 export type RadarTaskRunner = (input: RadarTaskRunInput) => Promise<RadarTaskRunResult>;
+
+/** A turn that failed after its conversation started: it may have replied before it broke. */
+export class RadarTaskRunError extends Error {
+  constructor(
+    message: string,
+    public readonly actions: RadarSlackAction[],
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+    this.name = "RadarTaskRunError";
+  }
+}
 
 export interface RadarServiceOptions {
   gravityHome: string;
@@ -102,6 +125,34 @@ export function selectKnownThreads(radar: StoredRadar, now: Date): RadarKnownThr
     }));
 }
 
+/** The slower pass some checks add: waiting messages and replies in older threads. */
+export interface RadarRevisit extends RadarTriageRevisit {
+  /** The next revisit reads thread replies newer than this. */
+  startedAt: Date;
+}
+
+function activeWaiting(radar: StoredRadar, now: Date): RadarWaitingMessage[] {
+  const cutoff = now.getTime() - RADAR_WAITING_WINDOW_MS;
+  return (radar.waiting ?? []).filter((item) => new Date(item.since).getTime() >= cutoff);
+}
+
+/** Null when the last revisit is recent enough that this check only reads what is new. */
+export function planRevisit(radar: StoredRadar, now: Date): RadarRevisit | null {
+  const last = radar.revisitedAt ? new Date(radar.revisitedAt) : null;
+  if (last && now.getTime() - last.getTime() < RADAR_REVISIT_INTERVAL_MS) {
+    return null;
+  }
+  const windowTs = lookBackTs(now);
+  // Before the first revisit the cursor is the only mark of what was read.
+  const sinceTs = last ? slackTsFromDate(last) : radar.cursorTs;
+  return {
+    startedAt: now,
+    windowTs,
+    repliesSinceTs: compareSlackTs(sinceTs, windowTs) > 0 ? sinceTs : windowTs,
+    waiting: activeWaiting(radar, now),
+  };
+}
+
 export interface RadarTriageApplication {
   radar: StoredRadar;
   status: "ok" | "unreachable";
@@ -109,17 +160,267 @@ export interface RadarTriageApplication {
   /** What was decided about each message newer than the cursor. */
   messages: RadarCheckMessage[];
   /** Thread replies queued back to their task. */
-  followUps: number;
+  followUps: RadarCheckFollowUp[];
+}
+
+type TriageMessage = RadarTriageResult["messages"][number];
+
+/**
+ * Why a reported message is looked at. A message at or before the cursor
+ * counts only when the check asked for it: a waiting message read again, or a
+ * reply that appeared in an older thread since the last revisit.
+ */
+type MessageOrigin = "new" | "revisit" | "reply";
+
+type MessageVerdict =
+  | "requeue"
+  | "tracked"
+  | "handled"
+  | "waiting"
+  | "not_actionable"
+  | "human"
+  | "candidate";
+
+function threadOf(message: TriageMessage): string {
+  return message.threadTs ?? message.ts;
+}
+
+function judgeMessage(
+  message: TriageMessage,
+  origin: MessageOrigin,
+  existing: RadarTask | undefined,
+): MessageVerdict {
+  // Bots only, except a message that hands Radar a Linear issue.
+  const fromWorkSource = message.isBot || message.kind === "linear";
+  const isWork = message.kind !== "other" && fromWorkSource;
+  if (existing) {
+    // A thread whose task stopped short got the work or the detail it lacked.
+    const stalled = existing.status === "skipped" || existing.status === "failed";
+    const isNews = compareSlackTs(message.ts, existing.threadCursorTs ?? existing.messageTs) > 0;
+    const restart = origin === "reply" && stalled && isNews && isWork && message.actionable;
+    return restart ? "requeue" : "tracked";
+  }
+  // Someone already answered it or marked it done in Slack.
+  if (message.handled) {
+    return "handled";
+  }
+  if (!message.actionable) {
+    return message.waiting && isWork ? "waiting" : "not_actionable";
+  }
+  if (message.kind === "other") {
+    return "not_actionable";
+  }
+  return fromWorkSource ? "candidate" : "human";
+}
+
+/** The same conversation takes the reply when the task has one. */
+function requeueTask(task: RadarTask, message: TriageMessage, timestamp: string): RadarTask {
+  return {
+    ...task,
+    status: "queued",
+    step: task.agentId ? "follow_up" : "start",
+    followUp: task.agentId ? { ts: message.ts, author: message.author, text: message.text } : null,
+    threadCursorTs: message.ts,
+    error: null,
+    updatedAt: timestamp,
+  };
+}
+
+function summaryOf(message: TriageMessage): string {
+  return message.summary.trim() || message.text.trim().slice(0, 100);
+}
+
+/** One pass over the messages a triage run reported, in ts order. */
+class TriageFold {
+  cursorTs: string;
+  tasks: RadarTask[];
+  waiting: RadarWaitingMessage[];
+  /** A reply hit a task cap; it has no cursor to hold it back. */
+  repliesDeferred = false;
+  readonly decisions: RadarCheckMessage[] = [];
+  private added = 0;
+  private deferred = false;
+  private readonly queued: number;
+  private readonly asked: Set<string>;
+  private readonly timestamp: string;
+
+  constructor(
+    private readonly radar: StoredRadar,
+    private readonly revisit: RadarRevisit | null,
+    now: Date,
+  ) {
+    this.cursorTs = radar.cursorTs;
+    this.tasks = [...radar.tasks];
+    this.waiting = activeWaiting(radar, now);
+    this.queued = radar.tasks.filter((task) => task.status === "queued").length;
+    this.asked = new Set(revisit?.waiting.map((item) => item.ts));
+    this.timestamp = now.toISOString();
+  }
+
+  take(message: TriageMessage): void {
+    const origin = this.originOf(message);
+    if (!origin) {
+      return;
+    }
+    const threadTs = threadOf(message);
+    const existing = this.tasks.find(
+      (task) => task.messageTs === message.ts || task.threadTs === threadTs,
+    );
+    const verdict = judgeMessage(message, origin, existing);
+    switch (verdict) {
+      case "requeue":
+      case "tracked":
+        this.settleExisting(message, origin, existing, verdict);
+        return;
+      case "handled":
+        this.stopWaiting(threadTs);
+        this.record(message, origin, "handled", null);
+        return;
+      case "waiting":
+        this.park(message, origin);
+        return;
+      case "candidate":
+        this.startTask(message, origin);
+        return;
+      default:
+        if (origin === "revisit") {
+          this.stopWaiting(threadTs);
+        }
+        this.record(message, origin, verdict, null);
+    }
+  }
+
+  private originOf(message: TriageMessage): MessageOrigin | null {
+    if (this.asked.has(message.ts) && this.waiting.some((item) => item.ts === message.ts)) {
+      return "revisit";
+    }
+    if (compareSlackTs(message.ts, this.radar.cursorTs) > 0) {
+      return "new";
+    }
+    const isReply = threadOf(message) !== message.ts;
+    if (this.revisit && isReply && compareSlackTs(message.ts, this.revisit.repliesSinceTs) > 0) {
+      return "reply";
+    }
+    return null;
+  }
+
+  private settleExisting(
+    message: TriageMessage,
+    origin: MessageOrigin,
+    existing: RadarTask | undefined,
+    verdict: "requeue" | "tracked",
+  ): void {
+    if (!existing) {
+      return;
+    }
+    if (verdict === "requeue") {
+      this.tasks = this.tasks.map((task) =>
+        task.id === existing.id ? requeueTask(task, message, this.timestamp) : task,
+      );
+    }
+    this.stopWaiting(threadOf(message));
+    this.record(message, origin, verdict === "requeue" ? "task" : "tracked", existing.id);
+  }
+
+  /** Real work that is missing detail. The cursor moves past it, so this list is what gets it read again. */
+  private park(message: TriageMessage, origin: MessageOrigin): void {
+    const threadTs = threadOf(message);
+    const since = this.waiting.find((item) => item.threadTs === threadTs)?.since ?? this.timestamp;
+    this.stopWaiting(threadTs);
+    this.waiting.push({
+      ts: message.ts,
+      threadTs,
+      summary: summaryOf(message),
+      reason: message.reason.trim() || null,
+      permalink: message.permalink,
+      since,
+    });
+    // Still waiting on a later read is not news for the check history.
+    if (origin !== "revisit") {
+      this.record(message, origin, "waiting", null);
+    }
+  }
+
+  private startTask(message: TriageMessage, origin: MessageOrigin): void {
+    if (this.added >= MAX_NEW_TASKS_PER_CHECK || this.queued + this.added >= MAX_QUEUED_TASKS) {
+      // A waiting message stays on its list and is asked about again.
+      if (origin !== "revisit") {
+        this.repliesDeferred ||= origin === "reply";
+        this.record(message, origin, "over_limit", null);
+      }
+      return;
+    }
+    this.added += 1;
+    const id = randomUUID();
+    const threadTs = threadOf(message);
+    this.stopWaiting(threadTs);
+    this.record(message, origin, "task", id);
+    this.tasks.push({
+      id,
+      kind: message.kind,
+      summary: summaryOf(message),
+      author: message.author,
+      messageTs: message.ts,
+      threadTs,
+      text: message.text,
+      permalink: message.permalink,
+      status: "queued",
+      step: "start",
+      followUp: null,
+      threadCursorTs: null,
+      ...(this.radar.isolation ? { isolation: this.radar.isolation } : {}),
+      agentId: null,
+      workspaceId: null,
+      prUrl: null,
+      mergedAt: null,
+      error: null,
+      createdAt: this.timestamp,
+      updatedAt: this.timestamp,
+    });
+  }
+
+  private stopWaiting(threadTs: string): void {
+    this.waiting = this.waiting.filter((item) => item.threadTs !== threadTs);
+  }
+
+  private record(
+    message: TriageMessage,
+    origin: MessageOrigin,
+    decision: string,
+    taskId: string | null,
+  ): void {
+    if (origin === "new") {
+      // A deferred message, and everything after it, stays ahead of the cursor.
+      this.deferred ||= decision === "over_limit";
+      if (!this.deferred && compareSlackTs(message.ts, this.cursorTs) > 0) {
+        this.cursorTs = message.ts;
+      }
+    }
+    this.decisions.push({
+      ts: message.ts,
+      author: message.author,
+      isBot: message.isBot,
+      kind: message.kind,
+      summary: summaryOf(message),
+      permalink: message.permalink,
+      decision,
+      reason: message.reason.trim() || null,
+      taskId,
+    });
+  }
 }
 
 /**
  * Folds one triage result into a radar: new tasks, follow-ups for known
- * threads, and the cursor. Pure so the rules are testable without Slack.
+ * threads, the waiting list, and the cursor. Pure so the rules are testable
+ * without Slack. `revisit` is what the check asked triage to read again; null
+ * when it only asked for what is new.
  */
 export function applyTriageResult(
   radar: StoredRadar,
   result: RadarTriageResult,
   now: Date,
+  revisit: RadarRevisit | null = null,
 ): RadarTriageApplication {
   const timestamp = now.toISOString();
   const checked = {
@@ -140,93 +441,18 @@ export function applyTriageResult(
       status: "unreachable",
       error,
       messages: [],
-      followUps: 0,
+      followUps: [],
     };
   }
 
-  let cursorTs = radar.cursorTs;
-  let tasks = [...radar.tasks];
-  let added = 0;
-  let deferred = false;
-  const queued = tasks.filter((task) => task.status === "queued").length;
-  const decisions: RadarCheckMessage[] = [];
+  const fold = new TriageFold(radar, revisit, now);
   const messages = [...result.messages].sort((left, right) => compareSlackTs(left.ts, right.ts));
   for (const message of messages) {
-    if (compareSlackTs(message.ts, radar.cursorTs) <= 0) {
-      continue;
-    }
-    const threadTs = message.threadTs ?? message.ts;
-    const existing = tasks.find(
-      (task) => task.messageTs === message.ts || task.threadTs === threadTs,
-    );
-    const decide = (decision: string, taskId: string | null): void => {
-      // A deferred message, and everything after it, stays ahead of the cursor.
-      deferred ||= decision === "over_limit";
-      if (!deferred && compareSlackTs(message.ts, cursorTs) > 0) {
-        cursorTs = message.ts;
-      }
-      decisions.push({
-        ts: message.ts,
-        author: message.author,
-        isBot: message.isBot,
-        kind: message.kind,
-        summary: message.summary.trim() || message.text.trim().slice(0, 100),
-        permalink: message.permalink,
-        decision,
-        reason: message.reason.trim() || null,
-        taskId,
-      });
-    };
-    if (existing) {
-      decide("tracked", existing.id);
-      continue;
-    }
-    // Someone already answered it or marked it done in Slack.
-    if (message.handled) {
-      decide("handled", null);
-      continue;
-    }
-    if (!message.actionable || message.kind === "other") {
-      decide("not_actionable", null);
-      continue;
-    }
-    // Bots only, except a message that hands Radar a Linear issue.
-    if (!message.isBot && message.kind !== "linear") {
-      decide("human", null);
-      continue;
-    }
-    if (added >= MAX_NEW_TASKS_PER_CHECK || queued + added >= MAX_QUEUED_TASKS) {
-      decide("over_limit", null);
-      continue;
-    }
-    added += 1;
-    const id = randomUUID();
-    decide("task", id);
-    tasks.push({
-      id,
-      kind: message.kind,
-      summary: message.summary.trim() || message.text.trim().slice(0, 100),
-      author: message.author,
-      messageTs: message.ts,
-      threadTs,
-      text: message.text,
-      permalink: message.permalink,
-      status: "queued",
-      step: "start",
-      followUp: null,
-      threadCursorTs: null,
-      ...(radar.isolation ? { isolation: radar.isolation } : {}),
-      agentId: null,
-      workspaceId: null,
-      prUrl: null,
-      mergedAt: null,
-      error: null,
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    });
+    fold.take(message);
   }
+  let tasks = fold.tasks;
 
-  let followUps = 0;
+  const followUps: RadarCheckFollowUp[] = [];
   for (const followUp of result.followUps) {
     tasks = tasks.map((task) => {
       if (task.threadTs !== followUp.threadTs) {
@@ -240,12 +466,19 @@ export function applyTriageResult(
       if (compareSlackTs(followUp.ts, task.threadCursorTs ?? task.messageTs) <= 0) {
         return task;
       }
-      followUps += 1;
+      const reply = { ts: followUp.ts, author: followUp.author, text: followUp.text };
+      followUps.push({
+        ...reply,
+        threadTs: task.threadTs,
+        taskId: task.id,
+        summary: task.summary,
+        permalink: task.permalink,
+      });
       return {
         ...task,
         status: "queued" as const,
         step: "follow_up" as const,
-        followUp: { ts: followUp.ts, author: followUp.author, text: followUp.text },
+        followUp: reply,
         threadCursorTs: followUp.ts,
         updatedAt: timestamp,
       };
@@ -256,19 +489,70 @@ export function applyTriageResult(
     radar: {
       ...checked,
       channelId: result.channelId ?? radar.channelId,
-      cursorTs,
+      cursorTs: fold.cursorTs,
       lastPollError: null,
       tasks,
+      waiting: fold.waiting.slice(-MAX_WAITING_MESSAGES),
+      revisitedAt:
+        revisit && !fold.repliesDeferred ? revisit.startedAt.toISOString() : radar.revisitedAt,
     },
     status: "ok",
     error: null,
-    messages: decisions,
+    messages: fold.decisions,
     followUps,
   };
 }
 
-function finishTask(task: RadarTask, result: RadarTaskRunResult, now: Date): RadarTask {
+const MAX_TURN_FOLLOW_UP_CHARS = 1500;
+
+interface RadarTurnEnd {
+  startedAt: string;
+  endedAt: string;
+  outcome: "pr" | "done" | "skipped" | "failed";
+  note: string | null;
+  actions: RadarSlackAction[];
+}
+
+/** The task's turns with the one that just ended, read off the step it was claimed with. */
+function withTurn(task: RadarTask, end: RadarTurnEnd): RadarTaskTurn[] {
+  const turn: RadarTaskTurn = {
+    id: randomUUID(),
+    step: task.step ?? "start",
+    followUp: task.followUp
+      ? { ...task.followUp, text: task.followUp.text.slice(0, MAX_TURN_FOLLOW_UP_CHARS) }
+      : null,
+    ...end,
+  };
+  return [...(task.turns ?? []), turn].slice(-RADAR_TASK_TURN_LIMIT);
+}
+
+function failTask(
+  task: RadarTask,
+  end: Omit<RadarTurnEnd, "outcome" | "note">,
+  error: string,
+): RadarTask {
+  return {
+    ...task,
+    status: "failed",
+    step: null,
+    followUp: null,
+    error,
+    turns: withTurn(task, { ...end, outcome: "failed", note: error }),
+    updatedAt: end.endedAt,
+  };
+}
+
+function finishTask(
+  task: RadarTask,
+  result: RadarTaskRunResult,
+  startedAt: string,
+  now: Date,
+): RadarTask {
   const step = task.step ?? "start";
+  const endedAt = now.toISOString();
+  // The ✅ turn reports nothing: its prompt asks for one reaction and "done".
+  const outcome =
+    step === "merged" ? ({ type: "done" } as const) : parseRadarOutcome(result.finalText);
   const base: RadarTask = {
     ...task,
     agentId: result.agentId,
@@ -276,12 +560,18 @@ function finishTask(task: RadarTask, result: RadarTaskRunResult, now: Date): Rad
     step: null,
     followUp: null,
     error: null,
-    updatedAt: now.toISOString(),
+    turns: withTurn(task, {
+      startedAt,
+      endedAt,
+      outcome: outcome.type === "none" ? "done" : outcome.type,
+      note: outcome.type === "skipped" ? outcome.reason : null,
+      actions: result.actions,
+    }),
+    updatedAt: endedAt,
   };
   if (step === "merged") {
     return { ...base, status: "done" };
   }
-  const outcome = parseRadarOutcome(result.finalText);
   if (outcome.type === "pr") {
     return { ...base, status: "pr_open", prUrl: outcome.url, mergedAt: null };
   }
@@ -413,6 +703,8 @@ export class RadarService {
             channel,
             channelId: null,
             cursorTs: lookBackTs(now),
+            waiting: [],
+            revisitedAt: null,
             lastPollError: null,
             nextPollAt: radar.status === "active" ? now.toISOString() : null,
           };
@@ -484,14 +776,16 @@ export class RadarService {
       if (radar.status !== "active") {
         throw new Error("Resume this radar before checking it");
       }
+      // A check the user asked for also reads waiting messages and older threads.
+      const thorough = { ...radar, revisitedAt: null, updatedAt: now.toISOString() };
       if (!lookBackMs) {
-        return radar;
+        return thorough;
       }
       const rewound = slackTsFromDate(new Date(now.getTime() - lookBackMs));
       if (compareSlackTs(rewound, radar.cursorTs) >= 0) {
-        return radar;
+        return thorough;
       }
-      return { ...radar, cursorTs: rewound, updatedAt: now.toISOString() };
+      return { ...thorough, cursorTs: rewound };
     });
     const radar = requireRadar(updated, id);
     if (this.checking.has(id)) {
@@ -543,10 +837,11 @@ export class RadarService {
         return;
       }
       sinceTs = current.cursorTs;
+      const revisit = planRevisit(current, this.now());
       const result = await this.triage({
         cwd: current.cwd,
         provider: current.provider,
-        prompt: buildTriagePrompt(current, selectKnownThreads(current, this.now())),
+        prompt: buildTriagePrompt(current, selectKnownThreads(current, this.now()), revisit),
       });
       const outcome: { applied: RadarTriageApplication | null } = { applied: null };
       await this.store.update(id, (latest) => {
@@ -555,7 +850,7 @@ export class RadarService {
         if (latest.channel !== current.channel || latest.cursorTs !== current.cursorTs) {
           return latest;
         }
-        outcome.applied = applyTriageResult(latest, result, this.now());
+        outcome.applied = applyTriageResult(latest, result, this.now(), revisit);
         return outcome.applied.radar;
       });
       if (outcome.applied) {
@@ -565,7 +860,8 @@ export class RadarService {
           error: outcome.applied.error,
           sinceTs,
           messages: outcome.applied.messages,
-          followUps: outcome.applied.followUps,
+          followUps: outcome.applied.followUps.length,
+          followUpMessages: outcome.applied.followUps,
           merged,
         });
       }
@@ -601,6 +897,7 @@ export class RadarService {
         return;
       }
       const { radar, task } = claimed;
+      const startedAt = this.now().toISOString();
       try {
         const result = await this.runTask({
           radar,
@@ -610,17 +907,19 @@ export class RadarService {
             await this.patchTask(id, task.id, (current) => ({ ...current, ...ids }));
           },
         });
-        await this.patchTask(id, task.id, (current) => finishTask(current, result, this.now()));
+        await this.patchTask(id, task.id, (current) =>
+          finishTask(current, result, startedAt, this.now()),
+        );
       } catch (error) {
         this.logger.warn({ err: error, radarId: id, taskId: task.id }, "Radar task failed");
-        await this.patchTask(id, task.id, (current) => ({
-          ...current,
-          status: "failed",
-          step: null,
-          followUp: null,
-          error: errorMessage(error),
-          updatedAt: this.now().toISOString(),
-        }));
+        const actions = error instanceof RadarTaskRunError ? error.actions : [];
+        await this.patchTask(id, task.id, (current) =>
+          failTask(
+            current,
+            { startedAt, endedAt: this.now().toISOString(), actions },
+            errorMessage(error),
+          ),
+        );
       }
     } catch (error) {
       this.logger.error({ err: error, radarId: id }, "Failed to run radar task");
@@ -760,14 +1059,13 @@ export class RadarService {
             ...current,
             tasks: current.tasks.map((task) =>
               task.status === "running"
-                ? {
-                    ...task,
-                    status: "failed" as const,
-                    step: null,
-                    followUp: null,
-                    error: "Daemon restarted before the task finished",
-                    updatedAt: timestamp,
-                  }
+                ? failTask(
+                    task,
+                    // Claiming a task stamps `updatedAt`, so that is when the
+                    // turn started. What it posted before the stop is unknown.
+                    { startedAt: task.updatedAt, endedAt: timestamp, actions: [] },
+                    "Daemon restarted before the task finished",
+                  )
                 : task,
             ),
           })),

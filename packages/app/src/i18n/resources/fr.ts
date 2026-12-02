@@ -1333,6 +1333,7 @@ export const fr: TranslationResources = {
     newRadar: "Nouveau radar",
     views: {
       radars: "Radars",
+      activity: "Activité",
       checks: "Vérifications",
     },
     states: {
@@ -1398,6 +1399,7 @@ export const fr: TranslationResources = {
       showAll: "Afficher les {{count}} tâches",
       showFewer: "Afficher moins",
       openAgentLabel: "Ouvrir l'agent pour {{summary}}",
+      lastReply: "Réponse : {{text}}",
       kind: {
         error: "Erreur",
         ticket: "Ticket",
@@ -1416,6 +1418,25 @@ export const fr: TranslationResources = {
         openAgent: "Ouvrir l'agent",
         openPullRequest: "Ouvrir la PR",
         openSlackMessage: "Ouvrir le message Slack",
+      },
+    },
+    activity: {
+      empty: "Aucune activité Slack pour l'instant",
+      emptyHint:
+        "Chaque tour d'une tâche apparaît ici avec les réponses et réactions qu'il a publiées. Les tours antérieurs à la mise à jour de cet hôte ne sont pas affichés.",
+      hostUnsupported: "Mettez à jour cet hôte pour voir ce que Radar a publié dans Slack.",
+      limited: "Affichage des {{count}} derniers tours",
+      noActions: "Rien n'a été publié dans Slack",
+      openReply: "Ouvrir la réponse dans Slack",
+      step: {
+        start: "Nouvelle tâche",
+        followUp: "Suivi",
+        merged: "PR fusionnée",
+      },
+      action: {
+        replied: "A répondu",
+        reacted: "A réagi avec {{emoji}}",
+        notSent: "Non envoyé",
       },
     },
     checks: {
@@ -1443,6 +1464,8 @@ export const fr: TranslationResources = {
         tracked: "Déjà suivi",
         handled: "Déjà traité",
         overLimit: "En attente de la prochaine vérification",
+        waiting: "En attente de détails",
+        followUp: "Suivi",
       },
       message: {
         bot: "Bot",
@@ -2238,6 +2261,8 @@ export const fr: TranslationResources = {
       pdfFitWidth: "Ajuster à la largeur",
       pdfFailed: "Impossible d’afficher ce PDF",
       tooLargeToDisplay: "Ce fichier est trop volumineux pour être affiché",
+      csvTruncated:
+        "Affichage des {{shown}} premières lignes sur {{total}}. Passez à Source pour toutes les voir.",
       failedToLoad: "Échec du chargement du fichier",
       failedToLoadPreview: "Échec du chargement de l'aperçu du fichier",
       editor: {

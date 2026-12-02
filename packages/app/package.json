@@ -1,6 +1,6 @@
 {
   "name": "@gravity/app",
-  "version": "0.8.7",
+  "version": "0.8.8",
   "private": true,
   "main": "index.ts",
   "scripts": {

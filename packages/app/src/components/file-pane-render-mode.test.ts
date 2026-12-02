@@ -30,6 +30,8 @@ describe("filePreviewRenderKind", () => {
     expect(filePreviewRenderKind("plan.html")).toBe("html");
     expect(filePreviewRenderKind("docs/PLAN.HTML")).toBe("html");
     expect(filePreviewRenderKind("plan.htm")).toBe("html");
+    expect(filePreviewRenderKind("data/leads.csv")).toBe("csv");
+    expect(filePreviewRenderKind("EXPORT.TSV")).toBe("csv");
   });
 
   it("returns null for files without a rendered preview", () => {

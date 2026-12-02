@@ -1281,6 +1281,7 @@ export const zhCN: TranslationResources = {
     newRadar: "新建雷达",
     views: {
       radars: "雷达",
+      activity: "动态",
       checks: "检查",
     },
     states: {
@@ -1344,6 +1345,7 @@ export const zhCN: TranslationResources = {
       showAll: "显示全部 {{count}} 个任务",
       showFewer: "收起",
       openAgentLabel: "打开 {{summary}} 的 Agent",
+      lastReply: "回复：{{text}}",
       kind: {
         error: "错误",
         ticket: "工单",
@@ -1362,6 +1364,24 @@ export const zhCN: TranslationResources = {
         openAgent: "打开 Agent",
         openPullRequest: "打开 PR",
         openSlackMessage: "打开 Slack 消息",
+      },
+    },
+    activity: {
+      empty: "暂无 Slack 动态",
+      emptyHint: "任务的每一轮及其发布的回复和回应都会显示在这里。此主机更新之前的轮次不会列出。",
+      hostUnsupported: "请更新此主机以查看 Radar 在 Slack 中发布的内容。",
+      limited: "显示最近 {{count}} 轮",
+      noActions: "未在 Slack 发布任何内容",
+      openReply: "在 Slack 中打开回复",
+      step: {
+        start: "新任务",
+        followUp: "跟进回复",
+        merged: "PR 已合并",
+      },
+      action: {
+        replied: "已回复",
+        reacted: "已回应 {{emoji}}",
+        notSent: "未发送",
       },
     },
     checks: {
@@ -1389,6 +1409,8 @@ export const zhCN: TranslationResources = {
         tracked: "已在跟踪",
         handled: "已处理",
         overLimit: "等待下一次检查",
+        waiting: "等待详细信息",
+        followUp: "跟进回复",
       },
       message: {
         bot: "机器人",
@@ -2151,6 +2173,7 @@ export const zhCN: TranslationResources = {
       pdfFitWidth: "适合宽度",
       pdfFailed: "无法显示此 PDF",
       tooLargeToDisplay: "此文件过大，无法显示",
+      csvTruncated: "显示前 {{shown}} 行，共 {{total}} 行。切换到源代码可查看全部。",
       failedToLoad: "加载文件失败",
       failedToLoadPreview: "加载文件预览失败",
       editor: {

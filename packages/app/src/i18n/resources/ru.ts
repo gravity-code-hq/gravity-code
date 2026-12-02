@@ -1314,6 +1314,7 @@ export const ru: TranslationResources = {
     newRadar: "Новый радар",
     views: {
       radars: "Радары",
+      activity: "Активность",
       checks: "Проверки",
     },
     states: {
@@ -1378,6 +1379,7 @@ export const ru: TranslationResources = {
       showAll: "Показать все задачи ({{count}})",
       showFewer: "Показать меньше",
       openAgentLabel: "Открыть агента для {{summary}}",
+      lastReply: "Ответ: {{text}}",
       kind: {
         error: "Ошибка",
         ticket: "Тикет",
@@ -1396,6 +1398,25 @@ export const ru: TranslationResources = {
         openAgent: "Открыть агента",
         openPullRequest: "Открыть PR",
         openSlackMessage: "Открыть сообщение в Slack",
+      },
+    },
+    activity: {
+      empty: "Активности в Slack пока нет",
+      emptyHint:
+        "Здесь появляется каждый ход задачи с ответами и реакциями, которые он опубликовал. Ходы до обновления этого хоста не показаны.",
+      hostUnsupported: "Обновите этот хост, чтобы видеть, что Radar опубликовал в Slack.",
+      limited: "Показаны последние ходы: {{count}}",
+      noActions: "В Slack ничего не опубликовано",
+      openReply: "Открыть ответ в Slack",
+      step: {
+        start: "Новая задача",
+        followUp: "Ответ в треде",
+        merged: "PR слит",
+      },
+      action: {
+        replied: "Ответ",
+        reacted: "Реакция {{emoji}}",
+        notSent: "Не отправлено",
       },
     },
     checks: {
@@ -1423,6 +1444,8 @@ export const ru: TranslationResources = {
         tracked: "Уже отслеживается",
         handled: "Уже обработано",
         overLimit: "Ждёт следующей проверки",
+        waiting: "Ждёт подробностей",
+        followUp: "Ответ в треде",
       },
       message: {
         bot: "Бот",
@@ -2215,6 +2238,8 @@ export const ru: TranslationResources = {
       pdfFitWidth: "По ширине",
       pdfFailed: "Не удалось отобразить этот PDF",
       tooLargeToDisplay: "Этот файл слишком велик для отображения",
+      csvTruncated:
+        "Показаны первые {{shown}} из {{total}} строк. Переключитесь на «Исходный текст», чтобы увидеть все.",
       failedToLoad: "Не удалось загрузить файл",
       failedToLoadPreview: "Не удалось загрузить предварительный просмотр файла.",
       editor: {

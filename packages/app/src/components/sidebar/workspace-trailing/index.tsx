@@ -49,7 +49,7 @@ export function SidebarWorkspaceTrailingContent({
     );
   }
   if (trailing === "timestamp" && workspace.statusEnteredAt) {
-    return <WorkspaceTimestamp enteredAt={workspace.statusEnteredAt} />;
+    return <SidebarTimestamp at={workspace.statusEnteredAt} testID="sidebar-workspace-timestamp" />;
   }
   return null;
 }
@@ -59,17 +59,17 @@ export function SidebarWorkspaceTrailingContent({
  * re-renders the component that owns it — keeping that component down to a single `<Text>` is
  * what stops a minute tick from reaching the row, the list, or the diff stat next door.
  */
-function WorkspaceTimestamp({ enteredAt }: { enteredAt: Date }) {
-  const label = useCompactTimeAgo(enteredAt);
+export function SidebarTimestamp({ at, testID }: { at: Date; testID: string }) {
+  const label = useCompactTimeAgo(at);
   return (
-    <Text style={styles.timestamp} numberOfLines={1} testID="sidebar-workspace-timestamp">
+    <Text style={styles.timestamp} numberOfLines={1} testID={testID}>
       {label}
     </Text>
   );
 }
 
 const styles = StyleSheet.create((theme) => ({
-  // A step below the project title it shares the row with. The timestamp is the one thing here
+  // A step below the title it shares the row with. The timestamp is the one thing here
   // you never came looking for, so it sits at the bottom of the muted ramp rather than tying
   // with the label naming the group.
   timestamp: {

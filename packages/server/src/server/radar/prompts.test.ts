@@ -122,7 +122,9 @@ describe("prompts", () => {
   test("triage is told what counts as already handled", () => {
     const prompt = buildTriagePrompt(radar, []);
 
-    expect(prompt).toContain("a reply from the Slack account your tools post as");
+    expect(prompt).toContain(
+      "its thread has a reply, newer than the message itself, from the Slack account your tools post as",
+    );
     expect(prompt).toContain("white_check_mark");
   });
 
@@ -158,6 +160,38 @@ describe("prompts", () => {
 
     expect(prompt).toContain("Other Radar tasks run at the same time");
     expect(prompt).toContain("If one already fixes the same cause, do not open another");
+  });
+
+  test("a revisit asks triage to read waiting messages and older threads again", () => {
+    const prompt = buildTriagePrompt(radar, [], {
+      repliesSinceTs: "1794563100.000000",
+      windowTs: "1794477600.000000",
+      waiting: [
+        {
+          ts: "1794563000.000100",
+          threadTs: "1794563000.000100",
+          summary: "SPH-1: integrate the updated SOPs",
+          reason: "The ticket has no detail yet",
+          permalink: null,
+          since: "2026-11-13T09:45:00.000Z",
+        },
+      ],
+    });
+
+    expect(prompt).toContain(
+      "- ts 1794563000.000100, thread_ts 1794563000.000100: SPH-1: integrate the updated SOPs (set aside because: The ticket has no detail yet)",
+    );
+    expect(prompt).toContain("top-level messages with ts greater than 1794477600.000000");
+    expect(prompt).toContain(
+      "latest reply is newer than ts 1794563100.000000 (2026-11-13T09:45:00.000Z;",
+    );
+  });
+
+  test("an ordinary check asks only for what is new", () => {
+    const prompt = buildTriagePrompt(radar, []);
+
+    expect(prompt).not.toContain("Waiting messages");
+    expect(prompt).not.toContain("Older threads");
   });
 
   test("triage does not read 👀 as done", () => {
@@ -213,6 +247,7 @@ describe("RadarTriageSchema", () => {
           kind: "error",
           handled: false,
           actionable: true,
+          waiting: false,
           reason: "New exception in production",
           summary: "TypeError in checkout",
           text: "TypeError: total is undefined",

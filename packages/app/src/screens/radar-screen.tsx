@@ -5,6 +5,7 @@ import { Plus, Radar } from "lucide-react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
 import { MenuHeader } from "@/components/headers/menu-header";
+import { RadarActivityList } from "@/components/radar/activity-list";
 import { RadarCard } from "@/components/radar/card";
 import { RadarCheckList } from "@/components/radar/check-list";
 import {
@@ -16,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { SegmentedControl, type SegmentedControlOption } from "@/components/ui/segmented-control";
 import { useProjects } from "@/hooks/use-projects";
+import { listRadarActivity } from "@/radar/activity";
 import type { AggregatedRadar, RadarHostError } from "@/radar/aggregated";
 import { formatRadarChannel, sortRadarsNewestFirst } from "@/radar/presentation";
 import { resolveRadarScreenBodyState, type RadarScreenBodyState } from "@/radar/screen-state";
@@ -34,8 +36,11 @@ import { useSidebarViewStore } from "@/stores/sidebar-view-store";
 
 type FormState = { mode: "closed" } | { mode: "create" } | { mode: "edit"; radar: AggregatedRadar };
 
-/** What the screen lists: the radars with their tasks, or the checks of every radar. */
-type RadarScreenView = "radars" | "checks";
+/**
+ * What the screen lists: the radars with their tasks, what those tasks posted
+ * to Slack, or the checks of every radar.
+ */
+type RadarScreenView = "radars" | "activity" | "checks";
 
 const EMPTY_RADARS: AggregatedRadar[] = [];
 
@@ -246,6 +251,7 @@ function RadarContent({
   const viewOptions = useMemo<SegmentedControlOption<RadarScreenView>[]>(
     () => [
       { value: "radars", label: t("radar.views.radars"), testID: "radar-view-radars" },
+      { value: "activity", label: t("radar.views.activity"), testID: "radar-view-activity" },
       { value: "checks", label: t("radar.views.checks"), testID: "radar-view-checks" },
     ],
     [t],
@@ -279,9 +285,9 @@ function RadarContent({
             onEdit={onEdit}
             onOpenHistory={onOpenHistory}
           />
-        ) : (
-          <RadarAllChecks serverId={serverId} radars={radars} />
-        )}
+        ) : null}
+        {view === "activity" ? <RadarAllActivity serverId={serverId} radars={radars} /> : null}
+        {view === "checks" ? <RadarAllChecks serverId={serverId} radars={radars} /> : null}
       </ScrollView>
     </View>
   );
@@ -308,6 +314,35 @@ function RadarAllChecks({
   return (
     <View style={styles.list} testID="radar-all-checks">
       <RadarCheckList view={view} onRetry={refetch} />
+    </View>
+  );
+}
+
+/**
+ * What every task of every radar did in Slack, one row per agent turn. Turns
+ * ride on the radar list, so this view asks the host for nothing of its own.
+ */
+function RadarAllActivity({
+  serverId,
+  radars,
+}: Pick<RadarScreenBodyProps, "serverId" | "radars">): ReactElement {
+  const { t } = useTranslation();
+  // A host that records no turns would read as "nothing was posted".
+  const isSupported = useHostFeature(serverId, "radarActivity");
+  const activity = useMemo(() => listRadarActivity(radars), [radars]);
+  const now = useRadarClock(radars);
+
+  if (!isSupported) {
+    return (
+      <View style={styles.centered} testID="radar-activity-unsupported">
+        <Text style={styles.message}>{t("radar.activity.hostUnsupported")}</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.list} testID="radar-all-activity">
+      <RadarActivityList activity={activity} now={now} />
     </View>
   );
 }

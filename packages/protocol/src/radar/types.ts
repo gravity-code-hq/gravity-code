@@ -45,6 +45,52 @@ export const RadarFollowUpSchema = z.object({
 });
 export type RadarFollowUp = z.infer<typeof RadarFollowUpSchema>;
 
+/**
+ * One thing a task's agent did in Slack, read from the tool calls of its
+ * conversation. It is what was sent, not what the agent says it sent.
+ */
+export const RadarSlackActionSchema = z.object({
+  /** The tool call's id, unique within its turn. */
+  id: z.string(),
+  // "reply" | "reaction" today. A string so a newer daemon can add kinds.
+  kind: z.string(),
+  /** The reply as posted, or the reaction's emoji name. */
+  text: z.string(),
+  channelId: z.string().nullable(),
+  /** Thread the reply went into. Null for a reaction, and for a reply posted top-level. */
+  threadTs: z.string().nullable(),
+  /** Slack ts of the posted reply, or of the message reacted to. */
+  ts: z.string().nullable(),
+  permalink: z.string().nullable(),
+  /** False when Slack refused the call, so nothing was posted. */
+  ok: z.boolean(),
+});
+export type RadarSlackAction = z.infer<typeof RadarSlackActionSchema>;
+
+/** One finished agent turn of a task, kept so the user can see what Radar did in Slack and why. */
+export const RadarTaskTurnSchema = z.object({
+  id: z.string(),
+  // "start" | "follow_up" | "merged". A string so a newer daemon can add steps.
+  step: z.string(),
+  startedAt: z.string(),
+  endedAt: z.string(),
+  /** The thread reply a follow_up turn answered. */
+  followUp: RadarFollowUpSchema.nullable(),
+  // "pr" | "done" | "skipped" | "failed".
+  outcome: z.string(),
+  /** The skip reason, or the error of a failed turn. */
+  note: z.string().nullable(),
+  /**
+   * Replies and reactions, oldest first. Empty also when they could not be
+   * read: a turn cut short by a daemon restart may have replied.
+   */
+  actions: z.array(RadarSlackActionSchema),
+});
+export type RadarTaskTurn = z.infer<typeof RadarTaskTurnSchema>;
+
+/** Turns kept per task; older ones are deleted. */
+export const RADAR_TASK_TURN_LIMIT = 20;
+
 /** One Slack message a radar decided to act on. One task maps to one agent conversation. */
 export const RadarTaskSchema = z.object({
   id: z.string(),
@@ -73,6 +119,8 @@ export const RadarTaskSchema = z.object({
   /** Set once the pull request merged and the ✅ step was queued. */
   mergedAt: z.string().nullable().optional(),
   error: z.string().nullable(),
+  /** Finished turns, oldest first. Missing on a task that has not finished one since turns were recorded. */
+  turns: z.array(RadarTaskTurnSchema).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -84,7 +132,8 @@ export type RadarTask = z.infer<typeof RadarTaskSchema>;
  * (triage saw nothing to do), "human" (posted by a person and not a Linear
  * hand-off), "tracked" (its thread already has a task), "handled" (already
  * answered by the acting Slack account or marked done with a reaction),
- * "over_limit" (past a task cap; it waits for the next check).
+ * "over_limit" (past a task cap; it waits for the next check), "waiting" (real
+ * work that is missing detail; it is read again later).
  */
 export const RadarCheckMessageSchema = z.object({
   ts: z.string(),
@@ -100,6 +149,20 @@ export const RadarCheckMessageSchema = z.object({
 });
 export type RadarCheckMessage = z.infer<typeof RadarCheckMessageSchema>;
 
+/** A thread reply a check sent back to its task as a follow-up turn. */
+export const RadarCheckFollowUpSchema = z.object({
+  ts: z.string(),
+  threadTs: z.string(),
+  author: z.string().nullable(),
+  text: z.string(),
+  taskId: z.string(),
+  /** The task's summary, so the row reads without looking the task up. */
+  summary: z.string(),
+  /** Link to the task's original message; triage reports none for the reply itself. */
+  permalink: z.string().nullable(),
+});
+export type RadarCheckFollowUp = z.infer<typeof RadarCheckFollowUpSchema>;
+
 /** One pass over the channel. Kept so the user can see why a message was or was not picked up. */
 export const RadarCheckSchema = z.object({
   id: z.string(),
@@ -113,6 +176,8 @@ export const RadarCheckSchema = z.object({
   messages: z.array(RadarCheckMessageSchema),
   /** Thread replies routed back to an existing task. */
   followUps: z.number().int().nonnegative(),
+  /** Those replies. Missing on a check recorded before they were kept. */
+  followUpMessages: z.array(RadarCheckFollowUpSchema).optional(),
   /** Pull requests found merged, each queuing a ✅ turn. */
   merged: z.number().int().nonnegative(),
 });
@@ -129,6 +194,33 @@ export const RADAR_CHECK_HISTORY_LIMIT = 30;
  * when the user asks it to look back.
  */
 export const RADAR_LOOK_BACK_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A message set aside because it is real work that cannot start yet: its
+ * ticket has no detail, or the detail is somewhere triage cannot read. The
+ * cursor has passed it, so this list is the only reason it is read again.
+ */
+export const RadarWaitingMessageSchema = z.object({
+  ts: z.string(),
+  /** Thread root. One message waits per thread. */
+  threadTs: z.string(),
+  summary: z.string(),
+  /** What triage said was missing. */
+  reason: z.string().nullable(),
+  permalink: z.string().nullable(),
+  /** When it was first set aside. It stops waiting `RADAR_WAITING_WINDOW_MS` later. */
+  since: z.string(),
+});
+export type RadarWaitingMessage = z.infer<typeof RadarWaitingMessageSchema>;
+
+/** How long a set-aside message keeps being read again. */
+export const RADAR_WAITING_WINDOW_MS = 48 * 60 * 60 * 1000;
+
+/**
+ * How often a check also reads the waiting messages again and looks for new
+ * replies in older threads. Slower than the poll because it reads many threads.
+ */
+export const RADAR_REVISIT_INTERVAL_MS = 15 * 60 * 1000;
 
 export const StoredRadarSchema = z.object({
   id: z.string(),
@@ -151,6 +243,9 @@ export const StoredRadarSchema = z.object({
   lastPollAt: z.string().nullable(),
   lastPollError: z.string().nullable(),
   tasks: z.array(RadarTaskSchema),
+  waiting: z.array(RadarWaitingMessageSchema).optional(),
+  /** Start of the last check that read waiting messages and older threads again. */
+  revisitedAt: z.string().nullable().optional(),
 });
 export type StoredRadar = z.infer<typeof StoredRadarSchema>;
 

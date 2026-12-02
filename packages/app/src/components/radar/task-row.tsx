@@ -13,6 +13,7 @@ import {
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { isNative } from "@/constants/platform";
+import { resolveRadarTaskLastReply } from "@/radar/activity";
 import {
   radarTaskKindLabelKey,
   radarTaskStatusBadge,
@@ -65,6 +66,7 @@ export function RadarTaskRow({ serverId, task }: RadarTaskRowProps): ReactElemen
   const canOpenAgent = agentId !== null;
   const badge = radarTaskStatusBadge(task.status);
   const note = resolveRadarTaskNote(task);
+  const lastReply = resolveRadarTaskLastReply(task);
   const kindLabelKey = radarTaskKindLabelKey(task.kind);
   const kindLabel = kindLabelKey ? t(kindLabelKey) : task.kind;
   const createdAgo = formatTimeAgo(new Date(task.createdAt));
@@ -117,6 +119,15 @@ export function RadarTaskRow({ serverId, task }: RadarTaskRowProps): ReactElemen
               testID={`radar-task-note-${task.id}`}
             >
               {note.text}
+            </Text>
+          ) : null}
+          {lastReply ? (
+            <Text
+              style={settingsStyles.rowHint}
+              numberOfLines={2}
+              testID={`radar-task-reply-${task.id}`}
+            >
+              {t("radar.task.lastReply", { text: lastReply })}
             </Text>
           ) : null}
         </View>

@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.8.8 - 2026-12-01
+
+### Added
+
+- Radar: an Activity view that lists every task turn with the Slack replies and reactions it posted
+- Radar: a ticket that is still waiting for details is set aside and read again, and a reply in the thread of a skipped or failed task queues that task again
+- CSV and TSV files open as a table in the file pane
+- Conversation rows in the sidebar show when you last sent a message
+- Antigravity in the ACP provider catalog
+- Agent thinking level is shown even when the model does not list it
+
+### Changed
+
+- Message timestamps are always visible in chat
+- Archiving a workspace shows a spinner on its row
+- The loader, status ring and tool-call shimmer run off the main thread during long turns
+- The desktop app ships precompressed web assets, so a host-served web UI loads faster
+- Phone photos are sent as downscaled JPEGs instead of full-size PNGs
+- Reopening a chat no longer moves it to the top of the sidebar
+- The mobile app opens faster after a cold launch
+
+### Fixed
+
+- Several hundred fixes across Claude Code, Codex, OpenCode, Pi, OMP and ACP agents, git and pull request views, terminals, chat, the composer and plugins
+- Stop recovers Pi and OMP agents that stopped responding
+- An ACP agent whose process exited while idle reopens on the next message
+- Pressing Tab or Enter right after typing a slash command no longer picks a stale choice
+- GitHub check annotations load again, and pull request links open the browser page
+- A project added again with different capitalisation on macOS keeps its conversations
+- Marking a workspace as read clears a failed agent's red dot and its finished terminals
+- Background git fetches back off when they keep failing
+- Plugin entries added to config.json by hand are kept when another plugin changes
+- Long multiline drafts and long wrapped diff lines stay responsive
+- Subagents that finish while the app is disconnected no longer stay "working"
+
 ## 0.8.7 - 2026-11-22
 
 ### Added

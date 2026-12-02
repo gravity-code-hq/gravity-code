@@ -38,6 +38,7 @@ const DECISION_BADGES: Record<string, { labelKey: string; variant: StatusBadgeVa
   tracked: { labelKey: "radar.checks.decision.tracked", variant: "muted" },
   handled: { labelKey: "radar.checks.decision.handled", variant: "muted" },
   over_limit: { labelKey: "radar.checks.decision.overLimit", variant: "warning" },
+  waiting: { labelKey: "radar.checks.decision.waiting", variant: "warning" },
 };
 
 export interface RadarCheckDecisionBadge {

@@ -1307,6 +1307,7 @@ export const ja: TranslationResources = {
     newRadar: "新しいレーダー",
     views: {
       radars: "レーダー",
+      activity: "アクティビティ",
       checks: "確認",
     },
     states: {
@@ -1372,6 +1373,7 @@ export const ja: TranslationResources = {
       showAll: "{{count}} 件のタスクをすべて表示",
       showFewer: "表示を減らす",
       openAgentLabel: "{{summary}} のエージェントを開く",
+      lastReply: "返信: {{text}}",
       kind: {
         error: "エラー",
         ticket: "チケット",
@@ -1390,6 +1392,25 @@ export const ja: TranslationResources = {
         openAgent: "エージェントを開く",
         openPullRequest: "PR を開く",
         openSlackMessage: "Slack メッセージを開く",
+      },
+    },
+    activity: {
+      empty: "Slack でのアクティビティはまだありません",
+      emptyHint:
+        "タスクの各ターンと、そこで投稿した返信やリアクションがここに表示されます。このホストを更新する前のターンは表示されません。",
+      hostUnsupported: "Radar が Slack に投稿した内容を見るには、このホストを更新してください。",
+      limited: "最新の {{count}} ターンを表示しています",
+      noActions: "Slack への投稿はありません",
+      openReply: "Slack で返信を開く",
+      step: {
+        start: "新しいタスク",
+        followUp: "フォローアップ",
+        merged: "PR マージ済み",
+      },
+      action: {
+        replied: "返信",
+        reacted: "{{emoji}} でリアクション",
+        notSent: "未送信",
       },
     },
     checks: {
@@ -1417,6 +1438,8 @@ export const ja: TranslationResources = {
         tracked: "追跡済み",
         handled: "対応済み",
         overLimit: "次のチェックを待機中",
+        waiting: "詳細を待機中",
+        followUp: "フォローアップ",
       },
       message: {
         bot: "ボット",
@@ -2200,6 +2223,8 @@ export const ja: TranslationResources = {
       pdfFitWidth: "幅に合わせる",
       pdfFailed: "この PDF を表示できません",
       tooLargeToDisplay: "このファイルは大きすぎて表示できません",
+      csvTruncated:
+        "{{total}} 行中、最初の {{shown}} 行を表示しています。すべて見るにはソースに切り替えてください。",
       failedToLoad: "ファイルの読み込みに失敗しました",
       failedToLoadPreview: "ファイルプレビューの読み込みに失敗しました",
       editor: {

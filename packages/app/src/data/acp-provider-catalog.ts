@@ -33,6 +33,15 @@ const CATALOG_DATA = [
     command: ["amp-acp"],
   },
   {
+    id: "antigravity",
+    title: "Antigravity",
+    description: "Google's agentic coding CLI, powered by Gemini",
+    version: "manual",
+    iconId: "agy",
+    installLink: "https://antigravity.google",
+    command: ["agy", "acp"],
+  },
+  {
     id: "auggie",
     title: "Auggie CLI",
     description:

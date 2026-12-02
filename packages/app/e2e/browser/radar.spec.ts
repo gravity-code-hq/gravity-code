@@ -96,6 +96,12 @@ test.describe("Radar", () => {
       timeout: 30_000,
     });
     await expect(row).toHaveCount(0);
+
+    // The Activity view lists what tasks posted to Slack. A radar on a channel
+    // that does not exist never starts a task, so it has nothing to list.
+    await page.getByTestId("radar-view-activity").click();
+    await expect(page.getByTestId("radar-activity-empty")).toBeVisible({ timeout: 30_000 });
+    await expect(allChecks).toHaveCount(0);
     await page.getByTestId("radar-view-radars").click();
     await expect(row).toHaveCount(1, { timeout: 30_000 });
 

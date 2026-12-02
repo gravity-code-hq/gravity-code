@@ -1301,6 +1301,7 @@ export const ko: TranslationResources = {
     newRadar: "새 레이더",
     views: {
       radars: "레이더",
+      activity: "활동",
       checks: "확인",
     },
     states: {
@@ -1365,6 +1366,7 @@ export const ko: TranslationResources = {
       showAll: "작업 {{count}}개 모두 보기",
       showFewer: "간략히 보기",
       openAgentLabel: "{{summary}} 에이전트 열기",
+      lastReply: "답글: {{text}}",
       kind: {
         error: "오류",
         ticket: "티켓",
@@ -1383,6 +1385,25 @@ export const ko: TranslationResources = {
         openAgent: "에이전트 열기",
         openPullRequest: "PR 열기",
         openSlackMessage: "Slack 메시지 열기",
+      },
+    },
+    activity: {
+      empty: "아직 Slack 활동이 없습니다",
+      emptyHint:
+        "작업의 각 턴이 게시한 답글 및 반응과 함께 여기에 표시됩니다. 이 호스트를 업데이트하기 전의 턴은 표시되지 않습니다.",
+      hostUnsupported: "Radar가 Slack에 게시한 내용을 보려면 이 호스트를 업데이트하세요.",
+      limited: "최근 턴 {{count}}개를 표시합니다",
+      noActions: "Slack에 게시한 내용 없음",
+      openReply: "Slack에서 답글 열기",
+      step: {
+        start: "새 작업",
+        followUp: "후속 답글",
+        merged: "PR 병합됨",
+      },
+      action: {
+        replied: "답글 게시",
+        reacted: "{{emoji}} 반응",
+        notSent: "전송되지 않음",
       },
     },
     checks: {
@@ -1410,6 +1431,8 @@ export const ko: TranslationResources = {
         tracked: "이미 추적 중",
         handled: "이미 처리됨",
         overLimit: "다음 확인 대기 중",
+        waiting: "세부 정보 대기 중",
+        followUp: "후속 답글",
       },
       message: {
         bot: "봇",
@@ -2189,6 +2212,7 @@ export const ko: TranslationResources = {
       pdfFitWidth: "너비에 맞추기",
       pdfFailed: "이 PDF를 표시할 수 없습니다",
       tooLargeToDisplay: "이 파일은 너무 커서 표시할 수 없습니다",
+      csvTruncated: "{{total}}행 중 처음 {{shown}}행을 표시합니다. 모두 보려면 소스로 전환하세요.",
       failedToLoad: "파일을 불러오지 못했습니다",
       failedToLoadPreview: "파일 미리보기를 불러오지 못했습니다",
       editor: {

@@ -1303,6 +1303,7 @@ export const en = {
     newRadar: "New radar",
     views: {
       radars: "Radars",
+      activity: "Activity",
       checks: "Checks",
     },
     states: {
@@ -1367,6 +1368,7 @@ export const en = {
       showAll: "Show all {{count}} tasks",
       showFewer: "Show fewer",
       openAgentLabel: "Open agent for {{summary}}",
+      lastReply: "Replied: {{text}}",
       kind: {
         error: "Error",
         ticket: "Ticket",
@@ -1385,6 +1387,25 @@ export const en = {
         openAgent: "Open agent",
         openPullRequest: "Open PR",
         openSlackMessage: "Open Slack message",
+      },
+    },
+    activity: {
+      empty: "No Slack activity yet",
+      emptyHint:
+        "Each task turn shows up here with the replies and reactions it posted. Turns from before this host was updated are not listed.",
+      hostUnsupported: "Update this host to see what Radar posted in Slack.",
+      limited: "Showing the latest {{count}} turns",
+      noActions: "Nothing posted to Slack",
+      openReply: "Open reply in Slack",
+      step: {
+        start: "New task",
+        followUp: "Follow-up",
+        merged: "PR merged",
+      },
+      action: {
+        replied: "Replied",
+        reacted: "Reacted {{emoji}}",
+        notSent: "Not sent",
       },
     },
     checks: {
@@ -1412,6 +1433,8 @@ export const en = {
         tracked: "Already tracked",
         handled: "Already handled",
         overLimit: "Waiting for the next check",
+        waiting: "Waiting for details",
+        followUp: "Follow-up",
       },
       message: {
         bot: "Bot",
@@ -2204,6 +2227,8 @@ export const en = {
       pdfFitWidth: "Fit to width",
       pdfFailed: "Could not render this PDF",
       tooLargeToDisplay: "This file is too large to display",
+      csvTruncated:
+        "Showing the first {{shown}} of {{total}} rows. Switch to Source to see all of them.",
       failedToLoad: "Failed to load file",
       failedToLoadPreview: "Failed to load file preview",
       editor: {

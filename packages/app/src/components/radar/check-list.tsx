@@ -1,5 +1,9 @@
 import type { TFunction } from "i18next";
-import type { RadarCheck, RadarCheckMessage } from "@gravity/protocol/radar/types";
+import type {
+  RadarCheck,
+  RadarCheckFollowUp,
+  RadarCheckMessage,
+} from "@gravity/protocol/radar/types";
 import { ExternalLink } from "lucide-react-native";
 import { useCallback, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,7 +12,7 @@ import { StyleSheet } from "react-native-unistyles";
 import { Button } from "@/components/ui/button";
 import { buttonIconSize, CONTROL_HEIGHTS } from "@/components/ui/control-geometry";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
-import { StatusBadge } from "@/components/ui/status-badge";
+import { StatusBadge, type StatusBadgeVariant } from "@/components/ui/status-badge";
 import {
   RADAR_CHECK_HISTORY_PAGE_SIZE,
   radarCheckDecisionBadge,
@@ -117,6 +121,7 @@ function RadarCheckRow({
   const startedAt = new Date(check.startedAt);
   const nowDate = new Date(now);
   const outcome = resolveRadarCheckOutcome(check);
+  const followUps = check.followUpMessages ?? [];
   const when = `${formatMessageTimestamp(startedAt, nowDate)} · ${formatTimeAgo(startedAt, nowDate)}`;
 
   return (
@@ -133,10 +138,13 @@ function RadarCheckRow({
       >
         {describeOutcome(outcome, t)}
       </Text>
-      {check.messages.length > 0 ? (
+      {check.messages.length > 0 || followUps.length > 0 ? (
         <View style={styles.messages}>
           {check.messages.map((message) => (
             <RadarCheckMessageRow key={message.ts} message={message} now={now} />
+          ))}
+          {followUps.map((followUp) => (
+            <RadarCheckFollowUpRow key={followUp.ts} followUp={followUp} now={now} />
           ))}
         </View>
       ) : null}
@@ -144,7 +152,11 @@ function RadarCheckRow({
   );
 }
 
-function describeMessageMeta(message: RadarCheckMessage, now: number, t: TFunction): string {
+function describeMessageMeta(
+  message: Pick<RadarCheckMessage, "ts" | "author" | "isBot">,
+  now: number,
+  t: TFunction,
+): string {
   const author = message.author ?? t("radar.checks.message.unknownAuthor");
   const marker = message.isBot ? t("radar.checks.message.bot") : t("radar.checks.message.person");
   const postedAt = slackTsToDate(message.ts);
@@ -166,8 +178,70 @@ function RadarCheckMessageRow({
   now: number;
 }): ReactElement {
   const { t } = useTranslation();
-  const { permalink } = message;
   const badge = radarCheckDecisionBadge(message.decision);
+
+  return (
+    <RadarCheckEntry
+      testID={`radar-check-message-${message.ts}`}
+      title={message.summary}
+      meta={describeMessageMeta(message, now, t)}
+      detail={message.reason}
+      badgeLabel={badge.labelKey ? t(badge.labelKey) : message.decision}
+      badgeVariant={badge.variant}
+      permalink={message.permalink}
+      openTestID={`radar-check-message-open-${message.ts}`}
+    />
+  );
+}
+
+/**
+ * A thread reply the check sent back to its task: whose thread, who wrote, and
+ * what they wrote. The answer it got is in the Activity view.
+ */
+function RadarCheckFollowUpRow({
+  followUp,
+  now,
+}: {
+  followUp: RadarCheckFollowUp;
+  now: number;
+}): ReactElement {
+  const { t } = useTranslation();
+
+  return (
+    <RadarCheckEntry
+      testID={`radar-check-follow-up-${followUp.ts}`}
+      title={followUp.summary}
+      // A follow-up is a person's reply by definition; triage never reports a bot's.
+      meta={describeMessageMeta({ ...followUp, isBot: false }, now, t)}
+      detail={followUp.text}
+      badgeLabel={t("radar.checks.decision.followUp")}
+      badgeVariant="success"
+      permalink={followUp.permalink}
+      openTestID={`radar-check-follow-up-open-${followUp.ts}`}
+    />
+  );
+}
+
+function RadarCheckEntry({
+  testID,
+  title,
+  meta,
+  detail,
+  badgeLabel,
+  badgeVariant,
+  permalink,
+  openTestID,
+}: {
+  testID: string;
+  title: string;
+  meta: string;
+  detail: string | null;
+  badgeLabel: string;
+  badgeVariant: StatusBadgeVariant;
+  permalink: string | null;
+  openTestID: string;
+}): ReactElement {
+  const { t } = useTranslation();
   const openSlackMessage = useCallback(() => {
     if (permalink) {
       void openExternalUrl(permalink);
@@ -175,21 +249,18 @@ function RadarCheckMessageRow({
   }, [permalink]);
 
   return (
-    <View style={styles.messageRow} testID={`radar-check-message-${message.ts}`}>
+    <View style={styles.messageRow} testID={testID}>
       <View style={styles.textGroup}>
         <Text style={settingsStyles.rowTitle} numberOfLines={3}>
-          {message.summary}
+          {title}
         </Text>
         <Text style={settingsStyles.rowHint} numberOfLines={1}>
-          {describeMessageMeta(message, now, t)}
+          {meta}
         </Text>
-        {message.reason ? <Text style={settingsStyles.rowHint}>{message.reason}</Text> : null}
+        {detail ? <Text style={settingsStyles.rowHint}>{detail}</Text> : null}
       </View>
       <View style={styles.trailing}>
-        <StatusBadge
-          label={badge.labelKey ? t(badge.labelKey) : message.decision}
-          variant={badge.variant}
-        />
+        <StatusBadge label={badgeLabel} variant={badgeVariant} />
         <View style={styles.linkSlot}>
           {permalink ? (
             <Button
@@ -198,7 +269,7 @@ function RadarCheckMessageRow({
               leftIcon={ExternalLink}
               onPress={openSlackMessage}
               accessibilityLabel={t("radar.task.menu.openSlackMessage")}
-              testID={`radar-check-message-open-${message.ts}`}
+              testID={openTestID}
             />
           ) : null}
         </View>

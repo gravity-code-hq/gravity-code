@@ -1333,6 +1333,7 @@ export const es: TranslationResources = {
     newRadar: "Nuevo radar",
     views: {
       radars: "Radares",
+      activity: "Actividad",
       checks: "Revisiones",
     },
     states: {
@@ -1397,6 +1398,7 @@ export const es: TranslationResources = {
       showAll: "Mostrar las {{count}} tareas",
       showFewer: "Mostrar menos",
       openAgentLabel: "Abrir el agente de {{summary}}",
+      lastReply: "Respuesta: {{text}}",
       kind: {
         error: "Error",
         ticket: "Ticket",
@@ -1415,6 +1417,25 @@ export const es: TranslationResources = {
         openAgent: "Abrir agente",
         openPullRequest: "Abrir PR",
         openSlackMessage: "Abrir mensaje de Slack",
+      },
+    },
+    activity: {
+      empty: "Aún no hay actividad en Slack",
+      emptyHint:
+        "Cada turno de una tarea aparece aquí con las respuestas y reacciones que publicó. Los turnos anteriores a la actualización de este host no se muestran.",
+      hostUnsupported: "Actualiza este host para ver lo que Radar publicó en Slack.",
+      limited: "Se muestran los últimos {{count}} turnos",
+      noActions: "No se publicó nada en Slack",
+      openReply: "Abrir respuesta en Slack",
+      step: {
+        start: "Tarea nueva",
+        followUp: "Seguimiento",
+        merged: "PR fusionado",
+      },
+      action: {
+        replied: "Respondió",
+        reacted: "Reaccionó con {{emoji}}",
+        notSent: "No enviado",
       },
     },
     checks: {
@@ -1442,6 +1463,8 @@ export const es: TranslationResources = {
         tracked: "Ya tiene tarea",
         handled: "Ya atendido",
         overLimit: "A la espera de la próxima revisión",
+        waiting: "A la espera de detalles",
+        followUp: "Seguimiento",
       },
       message: {
         bot: "Bot",
@@ -2231,6 +2254,8 @@ export const es: TranslationResources = {
       pdfFitWidth: "Ajustar al ancho",
       pdfFailed: "No se pudo mostrar este PDF",
       tooLargeToDisplay: "Este archivo es demasiado grande para mostrarlo",
+      csvTruncated:
+        "Mostrando las primeras {{shown}} de {{total}} filas. Cambia a Código fuente para verlas todas.",
       failedToLoad: "No se pudo cargar el archivo",
       failedToLoadPreview: "No se pudo cargar la vista previa del archivo",
       editor: {

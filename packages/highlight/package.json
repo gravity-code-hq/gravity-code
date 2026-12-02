@@ -1,6 +1,6 @@
 {
   "name": "@gravity/highlight",
-  "version": "0.8.7",
+  "version": "0.8.8",
   "files": [
     "dist",
     "!dist/**/*.map",

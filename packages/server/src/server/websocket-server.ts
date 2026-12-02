@@ -1818,6 +1818,8 @@ export class VoiceAssistantWebSocketServer {
         linearIssuePagination: true,
         // COMPAT(radar): added in v0.8.6, remove gate after 2027-05-13.
         radar: this.radarService !== null,
+        // COMPAT(radarActivity): added in v0.8.8, remove gate after 2027-06-01.
+        radarActivity: this.radarService !== null,
         // COMPAT(agentDetach): added in v0.1.98, remove gate after 2026-12-19 once daemon floor >= v0.1.98.
         agentDetach: true,
         // COMPAT(agentThinkingUpdate): added in v0.2.4, remove gate after 2027-01-28.
