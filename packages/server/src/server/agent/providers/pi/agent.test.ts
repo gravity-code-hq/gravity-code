@@ -1297,6 +1297,8 @@ describe("PiRpcAgentSession", () => {
 
     expect(events.turnCompletedEvents()).toHaveLength(0);
     expect(events.timelineItems()).toEqual([
+      // Gravity shows every custom message; it does not read `display`.
+      { type: "assistant_message", text: "Hidden context" },
       {
         type: "user_message",
         text: "hello",
