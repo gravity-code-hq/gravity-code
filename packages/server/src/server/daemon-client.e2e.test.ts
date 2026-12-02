@@ -177,6 +177,72 @@ test("DaemonClient uploads file bytes to daemon temp storage", async () => {
   }
 });
 
+test("listing commands after importing archived history does not call the provider", async () => {
+  const clients = createTestAgentClients();
+  const codex = clients.codex as AgentClient;
+  const listed: string[] = [];
+  // Records which session phase lists commands; behavior is the fake client's.
+  function recordListCommands(session: AgentSession, phase: string): AgentSession {
+    const list = session.listCommands?.bind(session);
+    session.listCommands = async () => {
+      listed.push(phase);
+      return (await list?.()) ?? [];
+    };
+    return session;
+  }
+  const recordingCodex: AgentClient = Object.create(codex, {
+    createSession: {
+      value: async (...args: Parameters<AgentClient["createSession"]>) =>
+        recordListCommands(await codex.createSession(...args), "created"),
+    },
+    resumeSession: {
+      value: async (...args: Parameters<AgentClient["resumeSession"]>) =>
+        recordListCommands(await codex.resumeSession(...args), "resumed"),
+    },
+  });
+  const root = mkdtempSync(path.join(tmpdir(), "gravity-archived-commands-"));
+  const cwd = path.join(root, "repo");
+  const staticDir = path.join(root, "static");
+  mkdirSync(cwd);
+  mkdirSync(staticDir);
+  const startDaemon = () =>
+    createTestGravityDaemon({
+      agentClients: { ...clients, codex: recordingCodex },
+      gravityHomeRoot: root,
+      staticDir,
+      cleanup: false,
+    });
+  const connectClient = (port: number) =>
+    new DaemonClient({ url: `ws://127.0.0.1:${port}/ws`, appVersion: "0.1.82" });
+  let daemon = await startDaemon();
+  let client = connectClient(daemon.port);
+
+  try {
+    await client.connect();
+    await client.fetchAgents({ subscribe: {} });
+    const agent = await client.createAgent({ provider: "codex", cwd, title: "Archived agent" });
+    await client.archiveAgent(agent.id);
+    await client.close();
+    await daemon.close();
+
+    // A restarted daemon has no live session for the archived agent.
+    daemon = await startDaemon();
+    client = connectClient(daemon.port);
+    await client.connect();
+    await client.fetchAgents({ subscribe: {} });
+    const timeline = await client.fetchAgentTimeline(agent.id, { limit: 5 });
+    expect(timeline.error).toBeNull();
+    const commands = await client.listCommands(agent.id);
+
+    expect(listed).toEqual([]);
+    expect(commands).toMatchObject({ commands: [], error: `Agent not found: ${agent.id}` });
+  } finally {
+    await client.close();
+    await daemon.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("createAgent with background initialPrompt returns a running snapshot before turn completion", async () => {
   const daemon = await createTestGravityDaemon();
   const client = new DaemonClient({
@@ -878,6 +944,29 @@ test("send_agent_message auto-unarchives archived agents", async () => {
     rmSync(cwd, { recursive: true, force: true });
   }
 }, 180000);
+
+test("send_agent_message leaves an archived agent archived when its directory is gone", async () => {
+  const cwd = tmpCwd();
+  try {
+    const created = await ctx.client.createAgent({
+      config: {
+        ...getFullAccessConfig("codex"),
+        cwd,
+      },
+    });
+    const archived = await ctx.client.archiveAgent(created.id);
+    rmSync(cwd, { recursive: true, force: true });
+
+    await expect(ctx.client.sendMessage(created.id, "hello")).rejects.toThrow(
+      "Working directory does not exist",
+    );
+
+    const afterSend = await ctx.client.fetchAgent({ agentId: created.id });
+    expect(afterSend?.agent.archivedAt).toBe(archived.archivedAt);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+}, 30000);
 
 test("refresh_agent auto-unarchives archived agents", async () => {
   const cwd = tmpCwd();

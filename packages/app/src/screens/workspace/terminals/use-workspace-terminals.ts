@@ -188,15 +188,18 @@ export function useWorkspaceTerminals(input: UseWorkspaceTerminalsInput) {
     },
   });
 
+  // useMutation returns a new object on every render; depend on its stable
+  // mutate and its pending flag so createTerminal keeps its identity.
+  const { mutate: mutateCreate, isPending: isCreatePending } = createMutation;
   useEffect(() => {
     if (!pendingCreateInput) {
       return;
     }
 
-    if (canCreateNow && !createMutation.isPending) {
+    if (canCreateNow && !isCreatePending) {
       const pendingInput = pendingCreateInput;
       setPendingCreateInput(null);
-      createMutation.mutate(pendingInput);
+      mutateCreate(pendingInput);
       return;
     }
 
@@ -206,21 +209,22 @@ export function useWorkspaceTerminals(input: UseWorkspaceTerminalsInput) {
     }
   }, [
     canCreateNow,
-    createMutation,
     hasHydratedWorkspaces,
+    isCreatePending,
     isMissingWorkspaceDirectory,
+    mutateCreate,
     onWorkspacePathUnavailable,
     pendingCreateInput,
   ]);
 
   const createTerminal = useCallback(
     (createInput: PendingTerminalCreateInput) => {
-      if (createMutation.isPending || pendingCreateInput) {
+      if (isCreatePending || pendingCreateInput) {
         return;
       }
 
       if (canCreateNow) {
-        createMutation.mutate(createInput);
+        mutateCreate(createInput);
         return;
       }
 
@@ -234,9 +238,10 @@ export function useWorkspaceTerminals(input: UseWorkspaceTerminalsInput) {
     },
     [
       canCreateNow,
-      createMutation,
       hasHydratedWorkspaces,
+      isCreatePending,
       isMissingWorkspaceDirectory,
+      mutateCreate,
       onTerminalCreateQueued,
       onWorkspacePathUnavailable,
       pendingCreateInput,

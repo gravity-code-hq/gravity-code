@@ -2794,7 +2794,7 @@ const x = 1;
       execFileSync("git", ["worktree", "add", workspaceDir, "contributor/old-change"], {
         cwd: repoDir,
       });
-      writeGravityWorktreeMetadata(workspaceDir, {
+      await writeGravityWorktreeMetadata(workspaceDir, {
         baseRefName: "main",
         changeRequestLookupTarget: {
           headRef: "old-change",
@@ -2834,7 +2834,7 @@ const x = 1;
     const workspaceDir = join(gravityHome, "worktrees", "repo", "renamed-by-agent");
     mkdirSync(join(gravityHome, "worktrees", "repo"), { recursive: true });
     execFileSync("git", ["worktree", "add", workspaceDir, "placeholder"], { cwd: repoDir });
-    writeGravityWorktreeMetadata(workspaceDir, {
+    await writeGravityWorktreeMetadata(workspaceDir, {
       baseRefName: "main",
       changeRequestLookupTarget: {
         headRef: "placeholder",
@@ -2871,7 +2871,7 @@ const x = 1;
     const workspaceDir = join(gravityHome, "worktrees", "repo", "pinned-worktree");
     mkdirSync(join(gravityHome, "worktrees", "repo"), { recursive: true });
     execFileSync("git", ["worktree", "add", workspaceDir, "feature/pinned"], { cwd: repoDir });
-    writeGravityWorktreeMetadata(workspaceDir, {
+    await writeGravityWorktreeMetadata(workspaceDir, {
       baseRefName: "main",
       changeRequestLookupTarget: {
         headRef: "feature/pinned",
@@ -2910,7 +2910,7 @@ const x = 1;
     execFileSync("git", ["worktree", "add", workspaceDir, "contributor/old-change-1"], {
       cwd: repoDir,
     });
-    writeGravityWorktreeMetadata(workspaceDir, {
+    await writeGravityWorktreeMetadata(workspaceDir, {
       baseRefName: "main",
       changeRequestLookupTarget: {
         headRef: "old-change",
@@ -2932,7 +2932,7 @@ const x = 1;
     execFileSync("git", ["worktree", "add", workspaceDir, "contributor/old-change"], {
       cwd: repoDir,
     });
-    writeGravityWorktreeMetadata(workspaceDir, {
+    await writeGravityWorktreeMetadata(workspaceDir, {
       baseRefName: "main",
       changeRequestLookupTarget: {
         headRef: "old-change",
@@ -2997,7 +2997,7 @@ const x = 1;
     execFileSync("git", ["worktree", "add", workspaceDir, "mixedowner/old-change"], {
       cwd: repoDir,
     });
-    writeGravityWorktreeMetadata(workspaceDir, {
+    await writeGravityWorktreeMetadata(workspaceDir, {
       baseRefName: "main",
       changeRequestLookupTarget: {
         headRef: "old-change",
@@ -3049,7 +3049,7 @@ const x = 1;
     execFileSync("git", ["worktree", "add", workspaceDir, "feature/gitlab-mr"], {
       cwd: repoDir,
     });
-    writeGravityWorktreeMetadata(workspaceDir, {
+    await writeGravityWorktreeMetadata(workspaceDir, {
       baseRefName: "main",
       changeRequestLookupTarget: {
         headRef: "feature/gitlab-mr",
@@ -3063,7 +3063,9 @@ const x = 1;
     const forge = createGitHubServiceRecordingPullRequestTargets({ requestedTargets });
 
     await renameCurrentBranch(workspaceCwd, "feature/renamed");
-    expect(readGravityWorktreeMetadata(workspaceDir)?.changeRequestLookupTarget).toMatchObject({
+    expect(
+      (await readGravityWorktreeMetadata(workspaceDir))?.changeRequestLookupTarget,
+    ).toMatchObject({
       localBranchName: "feature/renamed",
     });
     const renamedFacts = await getCheckoutSnapshotFacts(workspaceDir, { gravityHome });
@@ -3099,7 +3101,7 @@ const x = 1;
     execFileSync("git", ["worktree", "add", workspaceDir, "feature/placeholder"], {
       cwd: repoDir,
     });
-    writeGravityWorktreeMetadata(workspaceDir, {
+    await writeGravityWorktreeMetadata(workspaceDir, {
       baseRefName: "main",
       changeRequestLookupTarget: {
         headRef: "feature/placeholder",
@@ -3109,7 +3111,7 @@ const x = 1;
 
     await renameCurrentBranch(workspaceDir, "feature/generated");
 
-    expect(readGravityWorktreeMetadata(workspaceDir)?.changeRequestLookupTarget).toEqual({
+    expect((await readGravityWorktreeMetadata(workspaceDir))?.changeRequestLookupTarget).toEqual({
       headRef: "feature/generated",
       localBranchName: "feature/generated",
     });
@@ -3969,7 +3971,7 @@ const x = 1;
       cwd: worktree.worktreePath,
     });
 
-    const metadataPath = getGravityWorktreeMetadataPath(worktree.worktreePath);
+    const metadataPath = await getGravityWorktreeMetadataPath(worktree.worktreePath);
     rmSync(metadataPath, { force: true });
 
     const baseDiff = await getCheckoutDiff(
@@ -3992,7 +3994,7 @@ const x = 1;
       gravityHome,
     });
 
-    const metadataPath = getGravityWorktreeMetadataPath(worktree.worktreePath);
+    const metadataPath = await getGravityWorktreeMetadataPath(worktree.worktreePath);
     rmSync(metadataPath, { force: true });
 
     const status = await getCheckoutStatus(worktree.worktreePath, { gravityHome });

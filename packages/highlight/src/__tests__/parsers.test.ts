@@ -25,6 +25,7 @@ describe("isLanguageSupported", () => {
     expect(isLanguageSupported("test.ex")).toBe(true);
     expect(isLanguageSupported("Counter.svelte")).toBe(true);
     expect(isLanguageSupported("Page.astro")).toBe(true);
+    expect(isLanguageSupported("App.vue")).toBe(true);
   });
 
   it("returns false for unsupported file extensions", () => {
@@ -35,6 +36,8 @@ describe("isLanguageSupported", () => {
 
   it("returns false for files without extensions", () => {
     expect(isLanguageSupported("Makefile")).toBe(false);
+    expect(isLanguageSupported("src/ts")).toBe(false);
+    expect(isLanguageSupported("bin/bash")).toBe(false);
   });
 
   it("handles nested paths", () => {
@@ -67,6 +70,7 @@ describe("getSupportedExtensions", () => {
     expect(extensions).toContain("json");
     expect(extensions).toContain("svelte");
     expect(extensions).toContain("astro");
+    expect(extensions).toContain("vue");
   });
 });
 

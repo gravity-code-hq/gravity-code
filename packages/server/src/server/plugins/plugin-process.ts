@@ -51,7 +51,7 @@ const handlers = new Map<string, RegisteredRpc>();
 const providers = new Map<string, ProviderRegistration>();
 const providerConnections = new Map<
   string,
-  { connection: ProviderConnection; unsubscribe: () => void }
+  { connection: ProviderConnection; unsubscribe: () => void; closing?: Promise<void> }
 >();
 const pendingProviderConnections = new Map<string, { tombstoned: boolean }>();
 let cleanup: (() => void | Promise<void>) | null = null;
@@ -193,6 +193,7 @@ async function sendProviderInput(
   if (stopping) throw new Error("Plugin is stopping");
   const current = providerConnections.get(message.connectionId);
   if (!current) throw new Error(`Unknown provider connection: ${message.connectionId}`);
+  if (current.closing) throw new Error("Provider connection is closing");
   await current.connection.send(message.input);
   send({
     type: "provider.accepted",
@@ -201,13 +202,25 @@ async function sendProviderInput(
   });
 }
 
+// The connection stays registered until its close has reported, so shutdown
+// waits for a close already in flight instead of disconnecting underneath it.
 async function closeProviderConnection(connectionId: string): Promise<void> {
   const current = providerConnections.get(connectionId);
   if (!current) return;
-  providerConnections.delete(connectionId);
-  current.unsubscribe();
-  await current.connection.close();
-  send({ type: "provider.closed", connectionId });
+  if (current.closing) return current.closing;
+  const closing = (async () => {
+    current.unsubscribe();
+    try {
+      await current.connection.close();
+      send({ type: "provider.closed", connectionId });
+    } catch (error) {
+      send({ type: "provider.closed", connectionId, error: describeError(error) });
+    } finally {
+      providerConnections.delete(connectionId);
+    }
+  })();
+  current.closing = closing;
+  return closing;
 }
 
 function runtimeRequire(name: string): unknown {
@@ -259,8 +272,12 @@ async function initialize(message: Extract<PluginProcessRequest, { type: "initia
     clientId: createPluginClientId(message.pluginId),
     clientType: "cli",
     appVersion: message.appVersion,
-    reconnect: { enabled: false },
+    // The runtime re-attaches a session when the daemon drops this socket.
+    reconnect: { enabled: true },
     transportFactory,
+    // The channel is a pipe to the daemon; its loss is reported directly, so a 10 s ping would
+    // only wake both sides.
+    livenessHeartbeat: false,
   });
   gravity = createGravityApi(daemonClient);
   await daemonClient.connect();
@@ -301,8 +318,18 @@ async function shutdown(): Promise<void> {
   await sendAndWait({ type: "gravity_close" });
   daemonClient = null;
   gravity = null;
+  closedByShutdown = true;
   process.disconnect();
 }
+
+// The daemon owns this process through the IPC channel. When the channel closes without this
+// process closing it (the daemon crashed or was killed), nothing can reach the plugin any more,
+// so exit instead of running on as an orphan. A normal shutdown closes the channel itself and
+// lets work still in flight finish.
+let closedByShutdown = false;
+process.once("disconnect", () => {
+  if (!closedByShutdown) process.exit(0);
+});
 
 process.on("message", (rawMessage: unknown) => {
   const parsed = PluginProcessRequestSchema.safeParse(rawMessage);
@@ -395,13 +422,7 @@ process.on("message", (rawMessage: unknown) => {
     return;
   }
   if (message.type === "provider.close") {
-    void closeProviderConnection(message.connectionId).catch((error) => {
-      send({
-        type: "provider.closed",
-        connectionId: message.connectionId,
-        error: describeError(error),
-      });
-    });
+    void closeProviderConnection(message.connectionId);
     return;
   }
   if (message.type === "gravity_frame" || message.type === "gravity_close") return;

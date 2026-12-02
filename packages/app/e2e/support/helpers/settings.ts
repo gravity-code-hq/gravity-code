@@ -12,6 +12,43 @@ const DISABLE_DEFAULT_SEED_ONCE_KEY = "@gravity:e2e-disable-default-seed-once";
 const SEED_NONCE_KEY = "@gravity:e2e-seed-nonce";
 const REGISTRY_KEY = "@gravity:daemon-registry";
 
+export async function openSidebarHostPicker(page: Page) {
+  await page.getByRole("button", { name: "Hosts", exact: true }).click();
+}
+
+export function sidebarHostSettingsButton(page: Page) {
+  return page.getByRole("button", { name: `Open ${TEST_HOST_LABEL} settings`, exact: true });
+}
+
+export async function bindCommandCenterToEnter(page: Page) {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "@gravity:keyboard-shortcut-overrides",
+      JSON.stringify({
+        "command-center-toggle-cmd-k-mac": "Enter",
+        "command-center-toggle-ctrl-k-non-mac": "Enter",
+      }),
+    );
+  });
+}
+
+export async function expectStandaloneSidebarHostSettingsButton(page: Page) {
+  const gear = sidebarHostSettingsButton(page);
+  await expect(gear).toBeVisible();
+  expect(await gear.evaluate((button) => button.parentElement?.closest("button") === null)).toBe(
+    true,
+  );
+}
+
+export async function activateSidebarHostSettingsWithKeyboard(page: Page) {
+  const host = page.getByRole("button", { name: TEST_HOST_LABEL, exact: true });
+  await expect(host).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Tab");
+  await expect(sidebarHostSettingsButton(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+}
+
 interface SavedSettingsHostInput {
   serverId: string;
   label: string;
@@ -260,7 +297,22 @@ export async function expectDirectHostFormValues(
 }
 
 export async function expectDirectHostSslEnabled(page: Page): Promise<void> {
+  await expect(page.getByRole("checkbox", { name: "Use SSL", exact: true })).toBeChecked();
   await expect(page.getByTestId("direct-ssl-toggle-checked")).toBeVisible();
+}
+
+export async function fillDirectHostAddress(page: Page, host: string, port: string): Promise<void> {
+  await page.getByRole("textbox", { name: "Host", exact: true }).fill(host);
+  await page.getByRole("textbox", { name: "Port", exact: true }).fill(port);
+}
+
+export async function toggleDirectHostSsl(page: Page): Promise<void> {
+  await page.getByRole("checkbox", { name: "Use SSL", exact: true }).click();
+}
+
+export async function expectDirectHostSslDisabled(page: Page): Promise<void> {
+  await expect(page.getByRole("checkbox", { name: "Use SSL", exact: true })).not.toBeChecked();
+  await expect(page.getByTestId("direct-ssl-toggle-checked")).toHaveCount(0);
 }
 
 export async function expectDirectHostUriValue(page: Page, uri: string): Promise<void> {

@@ -7,7 +7,7 @@ description: Build and manage trusted local Gravity plugins. Use when the user a
 
 Build or manage the requested plugin directly. Use the current public docs to catch contract changes, but keep working from this skill if the network is unavailable.
 
-**User's request:** $ARGUMENTS
+Use the user's request and current conversation as input, including any arguments supplied with the skill invocation.
 
 ## Check current documentation
 
@@ -47,6 +47,36 @@ Pick the contribution that matches the request. Each row names the registration,
 | Log all eleven hooks                                                | [lifecycle-logger](https://github.com/gravity-code-hq/gravity-code/tree/main/plugin-examples/lifecycle-logger)       |
 | Follow-ups, permissions, environment, provider switching, worktrees | [lifecycle-actions](https://github.com/gravity-code-hq/gravity-code/tree/main/plugin-examples/lifecycle-actions)     |
 | Inject MCP servers and change Codex sandbox/approval options        | [agent-configuration](https://github.com/gravity-code-hq/gravity-code/tree/main/plugin-examples/agent-configuration) |
+
+## Develop plugins in a local folder
+
+Develop a plugin in a local folder that you own, the same way you develop an npm package. Install
+that folder by path. Gravity runs the plugin from that folder, `gravity plugin reload <id>` loads your
+edits, and `gravity plugin update` does not change it.
+
+Do not edit, build, or commit inside the installation of a Git or npm plugin. That folder is
+Gravity's managed storage in the `plugins/` directory of the daemon home. `gravity plugin update`
+replaces it, and `gravity plugin remove` deletes it. Both commands discard every edit and commit in
+that folder.
+
+Before you edit an installed plugin, run `gravity plugin ls <id>` and read the SOURCE column. A
+`git:` source, an `npm:` source, or a registry source such as `<registry host>/owner/slug` is a
+managed installation. Its DIRECTORY column shows the managed folder.
+
+To develop a plugin that is installed from Git or npm:
+
+1. Clone the source repository of the plugin into a folder outside the daemon home. For an npm
+   plugin, find the repository in its `package.json`.
+2. If SOURCE ends with `:<path>`, use that subfolder of the clone as the plugin folder.
+3. If the managed folder holds edits or commits, move them into the plugin folder.
+4. In the plugin folder, install the dependencies and run the `build` commands from
+   `gravity-plugin.json`. Gravity runs `build` only for managed installations.
+5. Ask the user before you remove the managed installation. `gravity plugin remove <id>` also
+   deletes the saved settings of the plugin.
+6. Run `gravity plugin remove <id>`.
+7. Run `gravity plugin install /absolute/path/to/plugin-folder --id <id>` to keep the runtime ID.
+8. Edit the plugin folder, and run `gravity plugin reload <id>` after each change. If a change needs
+   a `build` command, run that command before `reload`.
 
 ## Create the project
 
@@ -467,34 +497,70 @@ The callback receives the same context as the matching Command Center item plus 
 A pill is a per-agent button in the composer track bar next to Tasks and Subagents. Add and remove pills from the client entry lifecycle. `addComposerPill` exists on `PluginClientContext`.
 
 ```tsx
+import type { PluginButtonRegistration, PluginClientContext } from "@gravity/plugin/client";
+
 export function contributeClient(client: PluginClientContext) {
-  const pills = new Map<string, () => void>();
-  const unsubscribe = client.gravity.agents.subscribe((update) => {
-    if (update.kind !== "upsert" || !update.agent.workspaceId) return;
-    const { id: agentId, workspaceId } = update.agent;
-    pills.get(agentId)?.();
+  const pills = new Map<string, PluginButtonRegistration>();
+  const lifetime = new AbortController();
+  const register = (agent: { id: string; workspaceId?: string | null }) => {
+    if (lifetime.signal.aborted || !agent.workspaceId) return;
+    const agentId = agent.id;
+    const workspaceId = agent.workspaceId;
+    pills.get(agentId)?.remove();
     pills.set(
       agentId,
       client.addComposerPill({
         id: "review",
-        title: "Open review",
         workspaceId,
         agentId,
-        Component: ReviewPill,
-        async onPress() {
-          client.openPanel("review", { workspaceId, agentId });
+        button: {
+          title: "Open review",
+          icon: "Scan",
+          label: "Review",
+          behavior: {
+            kind: "action",
+            onPress() {
+              client.openPanel("review", { workspaceId, agentId });
+            },
+          },
         },
       }),
     );
-  });
+  };
+  const removeAll = () => {
+    for (const pill of pills.values()) pill.remove();
+    pills.clear();
+  };
+  // An owned list subscription delivers existing agents, then updates, and a fresh snapshot after a reconnect.
+  void client.gravity.agents
+    .list({ subscribe: {}, signal: lifetime.signal })
+    .then(({ subscription }) => {
+      subscription.subscribe({
+        snapshot: ({ entries }) => {
+          removeAll();
+          for (const { agent } of entries) register(agent);
+        },
+        update: (message) => {
+          if (message.type !== "agent_update") return;
+          const update = message.payload;
+          if (update.kind === "upsert") return register(update.agent);
+          pills.get(update.agentId)?.remove();
+          pills.delete(update.agentId);
+        },
+      });
+      return undefined;
+    })
+    .catch((error) => {
+      if (!lifetime.signal.aborted) console.error("Agent observation failed", error);
+    });
   return () => {
-    unsubscribe();
-    for (const remove of pills.values()) remove();
+    lifetime.abort();
+    removeAll();
   };
 }
 ```
 
-Call `contributeClient(client)` from `index.client.tsx`, or move its body into that entry. The component owns its icon and text; Gravity owns the pressable, chrome, pending state, error reporting, and placement. Removal functions are idempotent, and Gravity removes every pill when the plugin, client entrypoint, or host connection is torn down.
+Call `contributeClient(client)` from `index.client.tsx`, or move its body into that entry. The `button` descriptor sets the icon, label, and behavior; Gravity owns the pressable, chrome, pending state, error reporting, and placement. `addComposerPill` returns a registration with `update()` and `remove()`. `remove()` is idempotent, and Gravity removes every pill when the plugin, client entrypoint, or host connection is torn down.
 
 ## Transform and render timeline items
 

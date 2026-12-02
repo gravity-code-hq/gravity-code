@@ -1,6 +1,7 @@
 import { createHook } from "node:async_hooks";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import {
+  existsSync,
   mkdtempSync,
   mkdirSync,
   realpathSync,
@@ -780,6 +781,50 @@ describe("rooted queries with a typed parent", () => {
     ).resolves.toEqual([path.join(homeDir, "Developer", "pasta")]);
   });
 
+  it.for(["~/developer/pas", "~/developer/PASTA"])(
+    "returns the on-disk spelling exactly once for %s",
+    async (query, { skip }) => {
+      if (!existsSync(path.join(homeDir, "developer"))) {
+        skip("Requires a case-insensitive filesystem");
+      }
+      await expect(searchAbsoluteDirectoryPaths({ homeDir, query })).resolves.toEqual([
+        path.join(homeDir, "Developer", "pasta"),
+      ]);
+    },
+  );
+
+  it.for(["~/developer/pas", "~/developer/pasta", "~/developer/"])(
+    "keeps the visible spelling of a symlink for %s",
+    async (query, { skip }) => {
+      const link = path.join(homeDir, "developer");
+      if (existsSync(link)) skip("Requires a case-sensitive filesystem");
+      symlinkSync(path.join(homeDir, "Developer"), link, "junction");
+
+      const suggestions = await searchAbsoluteDirectoryPaths({ homeDir, query });
+      expect(suggestions).toContain(path.join(link, "pasta"));
+      expect(suggestions).not.toContain(path.join(homeDir, "Developer", "pasta"));
+    },
+  );
+
+  it("keeps a symlink under a parent whose spelling differs from the target's parent", async ({
+    skip,
+  }) => {
+    const parent = path.join(homeDir, "developer");
+    if (existsSync(parent)) skip("Requires a case-sensitive filesystem");
+    const target = path.join(homeDir, "Developer", "pasta");
+    const link = path.join(parent, "pasta");
+    mkdirSync(parent);
+    mkdirSync(path.join(target, "children"));
+    symlinkSync(target, link, "junction");
+
+    await expect(
+      searchAbsoluteDirectoryPaths({ homeDir, query: "~/developer/pasta", limit: 1 }),
+    ).resolves.toEqual([link]);
+    await expect(
+      searchAbsoluteDirectoryPaths({ homeDir, query: "~/developer/pasta/ch" }),
+    ).resolves.toEqual([path.join(link, "children")]);
+  });
+
   it("matches the whole tree when the typed parent does not exist", async () => {
     await expect(searchAbsoluteDirectoryPaths({ homeDir, query: "~/Devel/pas" })).resolves.toEqual([
       path.join(homeDir, "Developer", "pasta"),
@@ -1092,6 +1137,16 @@ describe("relative typed-entry configuration", () => {
   });
 });
 
+interface SearchProcessExit {
+  code: number | null;
+  signal: string | null;
+}
+
+interface SearchProcess {
+  child: ChildProcess;
+  exited: Promise<SearchProcessExit>;
+}
+
 // Reading a tree is cheap; re-deriving each entry's path state is not. A scan that asks whether
 // every ancestor of every entry is inside the root, or is Git-ignored, costs multiples of the
 // read and is what made large home directories exceed the client request timeout.
@@ -1099,6 +1154,7 @@ describe("home-tree scan cost", () => {
   const DEPTH = 8;
   const CHAINS = 40;
   let scanRoot: string;
+  let searchProcess: SearchProcess | null = null;
 
   beforeEach(() => {
     scanRoot = realpathSync.native(mkdtempSync(path.join(tmpdir(), "directory-scan-cost-")));
@@ -1109,8 +1165,16 @@ describe("home-tree scan cost", () => {
     }
   });
 
-  afterEach(() => {
-    rmSync(scanRoot, { recursive: true, force: true });
+  afterEach(async () => {
+    try {
+      if (searchProcess) {
+        searchProcess.child.kill();
+        await searchProcess.exited;
+      }
+    } finally {
+      searchProcess = null;
+      rmSync(scanRoot, { recursive: true, force: true });
+    }
   });
 
   // Nothing matches, so the scan walks the whole tree instead of stopping at a confident result.
@@ -1127,6 +1191,78 @@ describe("home-tree scan cost", () => {
     await run();
     return stopPathContainmentMetrics();
   }
+
+  it("finishes overlapping broad-tree searches within a bounded heap", async () => {
+    const broadRoot = path.join(scanRoot, "broad");
+    mkdirSync(broadRoot);
+    for (let branch = 0; branch < 30; branch += 1) {
+      const branchRoot = path.join(broadRoot, `branch-${branch}`);
+      mkdirSync(branchRoot);
+      for (let group = 0; group < 30; group += 1) {
+        const groupRoot = path.join(branchRoot, `group-${group}`);
+        mkdirSync(groupRoot);
+        for (let leaf = 0; leaf < 30; leaf += 1) {
+          mkdirSync(path.join(groupRoot, `leaf-${leaf}`));
+        }
+      }
+    }
+    // A smaller real tree and explicit heap budget keep the million-directory repro cheap in CI.
+    const moduleUrl = new URL("./directory-suggestions.ts", import.meta.url).href;
+    const source = `
+      const { searchDirectoryEntries } = await import(${JSON.stringify(moduleUrl)});
+      const results = await Promise.all(Array.from({ length: 14 }, (_, index) =>
+        searchDirectoryEntries({
+          root: ${JSON.stringify(broadRoot)},
+          query: "z".repeat(index + 1),
+          pathFormat: "absolute",
+          includeFiles: false,
+          includeDirectories: true,
+          pathQueryPolicy: "rooted",
+          rootAliases: ["~"],
+          blankQueryBehavior: "none",
+          confidentResultScanThreshold: 5000,
+          maxEntriesScanned: 2000,
+          limit: 30,
+        })
+      ));
+      process.stdout.write(JSON.stringify(results));
+    `;
+    const child = spawn(
+      process.execPath,
+      [
+        "--max-old-space-size=128",
+        "--conditions=source",
+        "--import",
+        "tsx",
+        "--input-type=module",
+        "--eval",
+        source,
+      ],
+      { stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 },
+    );
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr.on("data", (chunk: string) => {
+      stderr += chunk;
+    });
+    const exited = new Promise<SearchProcessExit>((resolve, reject) => {
+      child.on("error", reject);
+      child.on("close", (code, signal) => resolve({ code, signal }));
+    });
+    searchProcess = { child, exited };
+    const exit = await exited;
+    expect({ ...exit, outOfMemory: stderr.includes("heap out of memory") }).toEqual({
+      code: 0,
+      signal: null,
+      outOfMemory: false,
+    });
+    expect(JSON.parse(stdout)).toEqual(Array.from({ length: 14 }, () => []));
+  });
 
   it("derives no containment for a tree that cannot leave the root", async () => {
     const checks = await countContainmentChecks(scanWholeTree);

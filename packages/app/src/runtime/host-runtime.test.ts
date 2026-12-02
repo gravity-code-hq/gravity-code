@@ -23,7 +23,8 @@ import {
   type HostRuntimeControllerDeps,
   type HostRuntimeStorage,
 } from "./host-runtime";
-import type { ReplicaRow, ReplicaRowStore } from "./replica-cache/row-store";
+import { replicaPayloadBytes } from "./replica-cache/payload-bytes";
+import type { ReplicaRow, ReplicaRowSize, ReplicaRowStore } from "./replica-cache/row-store";
 
 import { subscriptionFixture } from "./subscription-fixture";
 
@@ -132,15 +133,26 @@ class FakeDaemonClient {
   }
 
   public ownedSubscriptions = true;
+  private daemonVersion: string | null = "0.8.0";
 
   getLastServerInfoMessage(): ReturnType<DaemonClient["getLastServerInfoMessage"]> {
+    if (this.daemonVersion === null) return null;
     return {
       status: "server_info",
       serverId: "srv_test",
       hostname: "test",
-      version: "0.8.0",
+      version: this.daemonVersion,
       features: { ownedSubscriptions: this.ownedSubscriptions },
     };
+  }
+
+  // Like the real client, the server info is cleared while disconnected and replaced by the
+  // restarted daemon's handshake before the client reports connected again.
+  daemonRestartsAs(version: string): void {
+    this.daemonVersion = null;
+    this.setConnectionState({ status: "disconnected", reason: "Connection lost" });
+    this.daemonVersion = version;
+    this.setConnectionState({ status: "connected" });
   }
 
   subscribeConnectionStatus(listener: (status: ConnectionState) => void): () => void {
@@ -498,12 +510,12 @@ function createMemoryReplicaRowStore(): ReplicaRowStore {
           (!acceptedIds || acceptedIds.has(row.id)),
       );
     },
-    readAll: async () => {
-      const hosts = new Map<string, ReplicaRow[]>();
-      for (const row of rows.values()) {
-        const hostRows = hosts.get(row.serverId) ?? [];
-        hostRows.push(row);
-        hosts.set(row.serverId, hostRows);
+    readIndex: async () => {
+      const hosts = new Map<string, ReplicaRowSize[]>();
+      for (const { serverId, kind, id, payload } of rows.values()) {
+        const hostRows = hosts.get(serverId) ?? [];
+        hostRows.push({ serverId, kind, id, bytes: replicaPayloadBytes(payload) });
+        hosts.set(serverId, hostRows);
       }
       return [...hosts].map(([serverId, hostRows]) => ({ serverId, rows: hostRows }));
     },
@@ -1770,7 +1782,8 @@ describe("HostRuntimeStore", () => {
       await registryLoaded;
 
       expect(store.isHostRegistryLoaded()).toBe(true);
-      expect(hostListNotifications).toBe(2);
+      // Restored hosts, registry status, then the loaded flag.
+      expect(hostListNotifications).toBe(3);
     } finally {
       if (previousOverride === undefined) {
         delete process.env.EXPO_PUBLIC_LOCAL_DAEMON;
@@ -2087,6 +2100,37 @@ describe("HostRuntimeStore", () => {
 
     store.syncHosts([]);
     expect(useSessionStore.getState().sessions[host.serverId]).toBeUndefined();
+  });
+
+  it("shows the restarted daemon's version after the same client reconnects", async () => {
+    const host = makeHost({
+      serverId: "srv_restarted",
+      connections: [{ id: "direct:lan:6767", type: "directTcp", endpoint: "lan:6767" }],
+    });
+    const fakeClient = new FakeDaemonClient();
+    fakeClient.setConnectionState({ status: "connected" });
+    const store = new HostRuntimeStore({
+      deps: {
+        createClient: () => fakeClient as unknown as DaemonClient,
+        connectToDaemon: async ({ host: hostProfile }) => ({
+          client: fakeClient as unknown as DaemonClient,
+          serverId: hostProfile.serverId,
+          hostname: hostProfile.label ?? null,
+        }),
+        getClientId: async () => "cid_test_runtime",
+      },
+    });
+
+    store.syncHosts([host]);
+    await waitForHostOnline(store, host.serverId);
+    expect(useSessionStore.getState().sessions[host.serverId]?.serverInfo?.version).toBe("0.8.0");
+
+    fakeClient.daemonRestartsAs("0.9.1");
+
+    expect(store.getSnapshot(host.serverId)?.client).toBe(fakeClient);
+    expect(useSessionStore.getState().sessions[host.serverId]?.serverInfo?.version).toBe("0.9.1");
+
+    store.syncHosts([]);
   });
 
   it("drains snapshot and buffered running transitions exactly once", async () => {
@@ -2905,6 +2949,34 @@ describe("HostRuntimeStore", () => {
       ).toEqual([]);
     });
     useSessionStore.getState().clearSession(host.serverId);
+  });
+
+  it("drains a queued message as a steer so a turn the agent just started is not interrupted", async () => {
+    const host = makeHost({ serverId: "srv_steer_queue_drain" });
+    const fakeClient = new FakeDaemonClient();
+    const store = new HostRuntimeStore({
+      deps: {
+        createClient: () => fakeClient as unknown as DaemonClient,
+        connectToDaemon: async () => ({
+          client: fakeClient as unknown as DaemonClient,
+          serverId: host.serverId,
+          hostname: null,
+        }),
+        getClientId: async () => "cid_steer_queue_drain",
+      },
+    });
+    const sessionStore = useSessionStore.getState();
+    sessionStore.initializeSession(host.serverId, fakeClient as unknown as DaemonClient, 1);
+    sessionStore.setQueuedMessages(
+      host.serverId,
+      new Map([["agent", [{ id: "queued", text: "next task", attachments: [] }]]]),
+    );
+
+    store.drainQueuedAgentMessage(host.serverId, "agent");
+    await fakeClient.waitForSentMessages(1);
+
+    expect(fakeClient.sentAgentMessages[0]?.[2]?.activeTurnBehavior).toBe("steer");
+    sessionStore.clearSession(host.serverId);
   });
 
   it("uses legacy GitHub attachments when draining a queue for an old daemon", async () => {

@@ -316,6 +316,22 @@ frames non-stop, pinning ProMotion displays at 120Hz forever and draining the
 battery while the app is idle — so do not re-add it. The probe's visibility
 guards already prevent throttling from causing a false stall.
 
+### Desktop Linux hidden-window fallback
+
+On Wayland (seen on ChromeOS Linux) a window created with `show: false` can sit
+forever without a single compositor frame: the renderer loads and runs, but
+`ready-to-show` never fires, so the window is never shown and the app looks like
+it did not start while every process is alive. `showWindowWhenReady`
+(`packages/desktop/src/window/show-when-ready.ts`) shows the main window when
+the document finishes loading if the event has not arrived. The fallback is
+Linux-only; macOS and Windows keep waiting for `ready-to-show`.
+
+Run the startup regression on Linux with an isolated display:
+
+```bash
+xvfb-run -a npm run test:e2e:window-startup --workspace=@gravity/desktop
+```
+
 ### Daemon logs
 
 Check `$GRAVITY_HOME/daemon.log` for daemon logs. The default level is `info`; set
@@ -491,6 +507,8 @@ Measured bundle size for a standard Expo web export:
 - raw: 10.77 MiB
 - gzip: 2.55 MiB
 - brotli: 1.93 MiB
+
+`npm run build:desktop` runs the same `scripts/precompress-assets.mjs` over `packages/app/dist` before electron-builder copies it to `app-dist`, so the desktop-served UI also gets `.br`/`.gz` siblings.
 
 The desktop-managed daemon disables the bundled web UI by default (`GRAVITY_WEB_UI_ENABLED=false`) because the desktop app already ships the renderer as `app-dist`. Shipping the same assets again inside `@gravity/server` would duplicate the ~10.8 MiB install. Desktop packaging also excludes `node_modules/@gravity/server/dist/server/web-ui/**` from the packaged app.
 

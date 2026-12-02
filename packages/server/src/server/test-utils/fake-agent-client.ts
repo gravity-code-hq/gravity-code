@@ -59,13 +59,20 @@ interface FakeAgentSessionOptions {
   memoryMarker?: string | null;
   closeSession?: () => Promise<void>;
   onStartTurn?: (prompt: AgentPromptInput) => void;
+  beforeTurnComplete?: (prompt: AgentPromptInput) => Promise<void>;
+  beforeSetMode?: (modeId: string) => Promise<void>;
+  historyEvents?: readonly AgentStreamEvent[];
 }
 
 export interface TestAgentClientOptions {
   beforeCreateSession?: () => Promise<void>;
+  beforeResumeSession?: (handle: AgentPersistenceHandle) => Promise<void>;
   closeSession?: () => Promise<void>;
   onStartTurn?: (prompt: AgentPromptInput) => void;
+  beforeTurnComplete?: (prompt: AgentPromptInput) => Promise<void>;
+  beforeSetMode?: (modeId: string) => Promise<void>;
   supportsMcpServers?: boolean;
+  historyEvents?: readonly AgentStreamEvent[];
 }
 
 function createDeferred<T>(): Deferred<T> {
@@ -336,8 +343,11 @@ class FakeAgentSession implements AgentSession {
   private nextTurnOrdinal = 0;
   private activeForegroundTurnId: string | null = null;
 
+  private readonly beforeSetMode: ((modeId: string) => Promise<void>) | undefined;
   private readonly closeSession: (() => Promise<void>) | undefined;
   private readonly onStartTurn: ((prompt: AgentPromptInput) => void) | undefined;
+  private readonly beforeTurnComplete: ((prompt: AgentPromptInput) => Promise<void>) | undefined;
+  private readonly historyEvents: readonly AgentStreamEvent[] | undefined;
 
   constructor(options: FakeAgentSessionOptions) {
     this.capabilities = {
@@ -348,8 +358,11 @@ class FakeAgentSession implements AgentSession {
     this.config = options.config;
     this.id = options.sessionId ?? randomUUID();
     this.memoryMarker = options.memoryMarker ?? null;
+    this.beforeSetMode = options.beforeSetMode;
     this.closeSession = options.closeSession;
     this.onStartTurn = options.onStartTurn;
+    this.beforeTurnComplete = options.beforeTurnComplete;
+    this.historyEvents = options.historyEvents;
     this.historyPath = path.join(
       tmpdir(),
       "gravity-fake-provider-history",
@@ -503,6 +516,48 @@ class FakeAgentSession implements AgentSession {
     };
     await this.appendHistoryEvent(completed);
     this.notifySubscribers(completed);
+  }
+
+  private async emitEvent(event: AgentStreamEvent): Promise<void> {
+    await this.appendHistoryEvent(event);
+    this.notifySubscribers(event);
+  }
+
+  /**
+   * A background Task that outlives the turn's reply: the Task starts, the assistant replies,
+   * then the Task completes.
+   */
+  private async emitBackgroundWorkTurn(): Promise<void> {
+    const callId = randomUUID();
+    const task = (status: "running" | "completed", log: string): AgentStreamEvent => ({
+      type: "timeline",
+      provider: this.providerName,
+      item: {
+        type: "tool_call",
+        name: "Task",
+        callId,
+        status,
+        error: null,
+        detail: {
+          type: "sub_agent",
+          subAgentType: "Explore",
+          description: "Audit the migrations",
+          log,
+        },
+      },
+    });
+    await this.emitEvent(task("running", ""));
+    await this.emitEvent({
+      type: "timeline",
+      provider: this.providerName,
+      item: { type: "assistant_message", text: "Audit started.", messageId: randomUUID() },
+    });
+    await this.emitEvent(task("completed", "Found 2 unsafe migrations."));
+    await this.emitEvent({
+      type: "turn_completed",
+      provider: this.providerName,
+      usage: { inputTokens: 1, outputTokens: 1 },
+    });
   }
 
   private async emitStressTurn(stress: { count: number; coalesced: boolean }): Promise<void> {
@@ -748,6 +803,11 @@ class FakeAgentSession implements AgentSession {
         this.notifySubscribers(child);
       }
 
+      if (textPrompt === "Start background work") {
+        await this.emitBackgroundWorkTurn();
+        return;
+      }
+
       if (textPrompt.toLowerCase().includes("emit a turn failure")) {
         const failed: AgentStreamEvent = {
           type: "turn_failed",
@@ -799,6 +859,7 @@ class FakeAgentSession implements AgentSession {
         this.notifySubscribers(assistantChunkB);
       }
 
+      await this.beforeTurnComplete?.(prompt);
       const completed: AgentStreamEvent = {
         type: "turn_completed",
         provider: this.providerName,
@@ -812,6 +873,10 @@ class FakeAgentSession implements AgentSession {
   }
 
   async *streamHistory(): AsyncGenerator<AgentStreamEvent> {
+    if (this.historyEvents) {
+      yield* this.historyEvents;
+      return;
+    }
     let contents: string;
     try {
       contents = await readFile(this.historyPath, "utf8");
@@ -848,6 +913,7 @@ class FakeAgentSession implements AgentSession {
   }
 
   async setMode(modeId: string): Promise<void> {
+    await this.beforeSetMode?.(modeId);
     this.config.modeId = modeId;
   }
 
@@ -1220,6 +1286,9 @@ class FakeAgentClient implements AgentClient {
       supportsMcpServers: this.options.supportsMcpServers,
       closeSession: this.options.closeSession,
       onStartTurn: this.options.onStartTurn,
+      beforeTurnComplete: this.options.beforeTurnComplete,
+      beforeSetMode: this.options.beforeSetMode,
+      historyEvents: this.options.historyEvents,
     });
   }
 
@@ -1228,6 +1297,7 @@ class FakeAgentClient implements AgentClient {
     overrides?: Partial<AgentSessionConfig>,
     _launchContext?: AgentLaunchContext,
   ): Promise<AgentSession> {
+    await this.options.beforeResumeSession?.(handle);
     const cfg: AgentSessionConfig = {
       provider: this.provider,
       cwd: overrides?.cwd ?? process.cwd(),
@@ -1245,6 +1315,9 @@ class FakeAgentClient implements AgentClient {
       memoryMarker: typeof marker === "string" ? marker : null,
       closeSession: this.options.closeSession,
       onStartTurn: this.options.onStartTurn,
+      beforeTurnComplete: this.options.beforeTurnComplete,
+      beforeSetMode: this.options.beforeSetMode,
+      historyEvents: this.options.historyEvents,
     });
   }
 

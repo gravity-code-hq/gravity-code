@@ -226,6 +226,7 @@ export const fr: TranslationResources = {
       removeReview: "Supprimer la pièce jointe de l'avis",
     },
     errors: {
+      removePluginCommandAttachments: "Retirez les pièces jointes pour exécuter /{{command}}.",
       failedToSend: "Échec de l'envoi du message",
       failedToCreateAgent: "Échec de la création de l'agent",
       noHostSelected: "Aucun hôte sélectionné",
@@ -436,7 +437,8 @@ export const fr: TranslationResources = {
       failedRetry: "La dictée a échoué. Appuyez sur réessayer.",
     },
     question: {
-      submit: "Soumettre",
+      responseFailed: "Impossible d’envoyer votre réponse. Réessayez.",
+      submit: "Envoyer",
       next: "Suivant",
       answerPlaceholder: "Tapez votre réponse...",
       otherPlaceholder: "Autre...",
@@ -1078,6 +1080,9 @@ export const fr: TranslationResources = {
         actions: {
           viewPullRequest: "Voir",
           openOn: "Ouvrir sur {{brand}}",
+          addToChat: "Ajouter à la conversation",
+          addAllToChat: "Tout ajouter à la conversation",
+          addingToChat: "Ajout…",
         },
         checksSummary: {
           passedLabel: "succès",
@@ -1091,17 +1096,21 @@ export const fr: TranslationResources = {
           checks: "Chèques",
           pipeline: "Pipeline",
           reviews: "Avis",
+          activity: "Activité",
         },
         empty: {
-          noJobs: "Aucune tâche",
-          loadingPipeline: "Chargement du pipeline...",
-          pipelineJobsLoadFailed: "Impossible de charger les tâches du pipeline",
-          allowedToFail: "autorisé à échouer",
+          noJobs: "Aucun job",
+          loadingPipeline: "Chargement du pipeline…",
+          pipelineJobsLoadFailed: "Impossible de charger les jobs du pipeline",
+          allowedToFail: "échec autorisé",
+          noActivity: "Aucune activité pour le moment",
         },
         approvals: "{{given}} sur {{required}} approbations",
         accessibility: {
-          pullRequest: "Demande de tirage #{{number}}",
-          pullRequest_mr: "Demande de fusion !{{number}}",
+          pullRequest: "Pull request #{{number}}",
+          pullRequest_mr: "Merge request !{{number}}",
+          commentActions: "Actions du commentaire",
+          threadActions: "Actions du fil",
           checkStatus: {
             passed: "Réussi",
             failed: "Échec",
@@ -1115,21 +1124,23 @@ export const fr: TranslationResources = {
         },
         states: {
           draft: "Brouillon",
-          merged: "Fusionné",
-          closed: "Fermé",
-          open: "Ouvrir",
+          merged: "Fusionnée",
+          closed: "Fermée",
+          open: "Ouverte",
         },
         activity: {
-          commented: "Commenté",
-          approved: "Approuvé",
-          requestedChanges: "Modifications demandées",
-          reviewed: "Révisé",
+          commented: "A commenté",
+          approved: "A approuvé",
+          requestedChanges: "A demandé des modifications",
+          reviewed: "A relu",
         },
         time: {
           justNow: "tout à l' heure",
         },
         thread: {
           discussion: "Fil de discussion",
+          resolved: "Résolu",
+          outdated: "Obsolète",
         },
         errors: {
           statusLoadFailed: "Impossible de charger le statut de la demande d'extraction",
@@ -1468,6 +1479,7 @@ export const fr: TranslationResources = {
     },
   },
   sidebar: {
+    statusGroupAccessibility: "Groupe {{label}}",
     display: {
       trigger: "Préférences d'affichage",
       heading: "Affichage",
@@ -1898,6 +1910,7 @@ export const fr: TranslationResources = {
     openPath: "Ouvrir le chemin",
   },
   branchSwitcher: {
+    failedToLoad: "Impossible de charger les branches. Rouvrez le sélecteur pour réessayer.",
     triggerTooltip: "Changer la branche de l’espace de travail",
     currentBranch: "Branche actuelle:{{branchName}}. Appuyez pour changer de branche.",
     placeholder: "Changer de branche...",
@@ -2479,7 +2492,7 @@ export const fr: TranslationResources = {
       automaticHint: "Gravity choisit un modèle rapide disponible",
       preferredHint: "Choisissez le modèle utilisé par Gravity",
       model: "Modèle",
-      fallbackHint: "S’il est indisponible, Gravity utilise un autre modèle disponible",
+      modelHint: "Seul ce modèle est utilisé. S’il échoue, Gravity n’essaie pas d’autre modèle",
       docs: "Documentation",
       saveError: "Impossible de mettre à jour la génération de métadonnées",
     },
@@ -2690,9 +2703,10 @@ export const fr: TranslationResources = {
     shortcuts: {
       dialogTitle: "Raccourcis",
       searchPlaceholder: "Rechercher des raccourcis",
-      unavailableOnMobile: "Les raccourcis clavier ne sont disponibles que sur le bureau",
-      capturePrompt: "Appuyez sur le raccourci...",
-      unassigned: "Non défini",
+      unavailableOnMobile: "Les raccourcis clavier ne sont disponibles que sur l’app de bureau",
+      capturePrompt: "Appuyez sur le raccourci…",
+      captureIndexPrompt: "Terminez par un chiffre de 1 à 9.",
+      unassigned: "Non attribué",
       actions: {
         menu: "Actions pour {{name}}",
         done: "Fait",

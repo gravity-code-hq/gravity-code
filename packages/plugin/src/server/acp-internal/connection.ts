@@ -360,6 +360,22 @@ class AcpRuntime {
   private modes: NewSessionResponse["modes"] = null;
   private commandWaiter: (() => void) | null = null;
   private messageSequence = 0;
+  /**
+   * Fallback ids for streamed chunks that carry no `messageId`, one per
+   * chunk kind. Consecutive chunks of a kind continue the same timeline
+   * item; a chunk of another kind, a tool call, a plan, or a turn boundary
+   * ends it (#4699).
+   */
+  private readonly fallbackChunkIds = new Map<
+    "agent_message_chunk" | "agent_thought_chunk" | "user_message_chunk",
+    string
+  >();
+  /**
+   * Active while a persisted session loads. ACP agents replay the loaded
+   * session's updates before session/load resolves; the value follows the
+   * open request's history contract.
+   */
+  private replayWindow: "replay" | "skip" | null = null;
   private closing = false;
   private processFailed = false;
   private configTransaction = false;
@@ -472,15 +488,23 @@ class AcpRuntime {
     };
     let response: Pick<NewSessionResponse, "modes" | "configOptions">;
     if (nativeSessionId) {
-      response = await this.call(
-        this.connection.loadSession({
-          sessionId: nativeSessionId,
-          cwd: input.config.cwd,
-          mcpServers,
-          _meta: metadata,
-        }),
-      );
+      // ACP agents replay the loaded session's updates before session/load resolves,
+      // so the native id must be registered first for them to pass the session filter.
       this.nativeSessionId = nativeSessionId;
+      this.replayWindow = input.history === "replay" ? "replay" : "skip";
+      try {
+        response = await this.call(
+          this.connection.loadSession({
+            sessionId: nativeSessionId,
+            cwd: input.config.cwd,
+            mcpServers,
+            _meta: metadata,
+          }),
+        );
+        await this.drainNotifications();
+      } finally {
+        this.replayWindow = null;
+      }
     } else {
       const newSession = await this.call(
         this.connection.newSession({
@@ -544,6 +568,7 @@ class AcpRuntime {
     }
     const prompt = toAcpPrompt(input.prompt);
     const turnId = `acp:${input.prompt.clientMessageId}`;
+    this.fallbackChunkIds.clear();
     this.emit({
       type: "timeline.item",
       sessionId: this.options.boundarySessionId,
@@ -574,6 +599,7 @@ class AcpRuntime {
     ).then(
       (response): void => {
         const state = response.stopReason === "cancelled" ? "canceled" : "completed";
+        this.fallbackChunkIds.clear();
         this.terminalizeTransientItems(state);
         this.emit({
           type: "session.turn",
@@ -584,6 +610,7 @@ class AcpRuntime {
         return undefined;
       },
       (error): void => {
+        this.fallbackChunkIds.clear();
         this.terminalizeTransientItems("failed");
         this.emit({
           type: "session.turn",
@@ -859,6 +886,14 @@ class AcpRuntime {
 
   private sessionUpdate(notification: SessionNotification): void {
     if (notification.sessionId !== this.nativeSessionId) return;
+    if (this.replayWindow === "skip") return;
+    if (
+      this.replayWindow === "replay" &&
+      notification.update.sessionUpdate === "user_message_chunk"
+    ) {
+      this.reduceUserMessageChunk(notification.update);
+      return;
+    }
     this.reduceUpdate(notification.update);
   }
 
@@ -868,10 +903,20 @@ class AcpRuntime {
       update.sessionUpdate === "agent_thought_chunk" ||
       update.sessionUpdate === "user_message_chunk"
     ) {
-      if (update.sessionUpdate === "user_message_chunk") return;
+      if (update.sessionUpdate === "user_message_chunk") {
+        this.fallbackChunkIds.clear();
+        return;
+      }
+      // A chunk of one kind ends every other kind's open item, whatever its
+      // content or id: reasoning, then text, then reasoning again are three items.
+      this.fallbackChunkIds.delete(
+        update.sessionUpdate === "agent_message_chunk"
+          ? "agent_thought_chunk"
+          : "agent_message_chunk",
+      );
+      this.fallbackChunkIds.delete("user_message_chunk");
       if (update.content.type !== "text") return;
-      const fallbackId = `${update.sessionUpdate}:${++this.messageSequence}`;
-      const id = update.messageId ?? fallbackId;
+      const id = this.resolveChunkId(update.sessionUpdate, update.messageId);
       const text = `${this.messages.get(id) ?? ""}${update.content.text}`;
       this.messages.set(id, text);
       this.emit({
@@ -889,10 +934,53 @@ class AcpRuntime {
       return;
     }
     if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
+      if (update.sessionUpdate === "tool_call") this.fallbackChunkIds.clear();
       this.reduceToolCall(update);
       return;
     }
+    if (update.sessionUpdate === "plan") this.fallbackChunkIds.clear();
     this.reduceStateUpdate(update);
+  }
+
+  // Historical user messages arrive only as replayed chunks; a live prompt
+  // already echoes its own user message when it is admitted.
+  private reduceUserMessageChunk(
+    update: Extract<SessionUpdate, { sessionUpdate: "user_message_chunk" }>,
+  ): void {
+    this.fallbackChunkIds.delete("agent_message_chunk");
+    this.fallbackChunkIds.delete("agent_thought_chunk");
+    if (update.content.type !== "text") return;
+    const id = this.resolveChunkId("user_message_chunk", update.messageId);
+    const text = `${this.messages.get(id) ?? ""}${update.content.text}`;
+    this.messages.set(id, text);
+    this.emit({
+      type: "timeline.item",
+      sessionId: this.options.boundarySessionId,
+      item: {
+        type: "user_message",
+        id,
+        text,
+        ...(update.messageId ? { messageId: update.messageId } : {}),
+      },
+    });
+  }
+
+  private resolveChunkId(
+    kind: "agent_message_chunk" | "agent_thought_chunk" | "user_message_chunk",
+    messageId: string | null | undefined,
+  ): string {
+    if (messageId) {
+      this.fallbackChunkIds.delete(kind);
+      // Native IDs identify a message within its chunk kind. Timeline IDs must
+      // also distinguish reasoning from replies and from generated fallback IDs.
+      return JSON.stringify([kind, messageId]);
+    }
+    let id = this.fallbackChunkIds.get(kind);
+    if (!id) {
+      id = `${kind}:${++this.messageSequence}`;
+      this.fallbackChunkIds.set(kind, id);
+    }
+    return id;
   }
 
   private reduceStateUpdate(update: SessionUpdate): void {
@@ -1352,7 +1440,9 @@ function toolTimelineItem(snapshot: AcpToolCallSnapshot): ProviderTimelineItem {
     name: snapshot.name ?? snapshot.title,
     detail,
   };
-  if (status === "failed") return { ...base, status, error: snapshot.output };
+  if (status === "failed") {
+    return { ...base, status, error: snapshot.output ?? { message: "Tool failed" } };
+  }
   return { ...base, status, error: null };
 }
 

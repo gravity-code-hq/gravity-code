@@ -48,7 +48,8 @@ export class OpenCodeBridge {
   private server: Server | null = null;
   private baseUrl: string | null = null;
   private pluginUrl: string | null = null;
-  private manifestCatalog: GravityToolCatalog | null = null;
+  private manifestCatalogFactory: (() => Pick<GravityToolCatalog, "tools">) | null = null;
+  private manifestCatalog: Pick<GravityToolCatalog, "tools"> | null = null;
 
   constructor(options: OpenCodeBridgeOptions) {
     this.gravityHome = options.gravityHome;
@@ -77,8 +78,11 @@ export class OpenCodeBridge {
     this.baseUrl = `http://127.0.0.1:${address.port}`;
   }
 
-  setManifestCatalog(catalog: GravityToolCatalog | null): void {
-    this.manifestCatalog = catalog;
+  // Building the catalog is synchronous schema work. Config changes only replace the
+  // factory; the catalog is built when OpenCode asks for the unbound manifest.
+  setManifestCatalogFactory(factory: (() => Pick<GravityToolCatalog, "tools">) | null): void {
+    this.manifestCatalogFactory = factory;
+    this.manifestCatalog = null;
   }
 
   bindSession(input: BindOpenCodeSessionInput): () => void {
@@ -180,8 +184,15 @@ export class OpenCodeBridge {
     }
   }
 
+  private readManifestCatalog(): Pick<GravityToolCatalog, "tools"> | null {
+    if (!this.manifestCatalog && this.manifestCatalogFactory) {
+      this.manifestCatalog = this.manifestCatalogFactory();
+    }
+    return this.manifestCatalog;
+  }
+
   private serializeManifest(): Array<Record<string, unknown>> {
-    const catalog = this.manifestCatalog;
+    const catalog = this.readManifestCatalog();
     if (!catalog) return [];
     return [...catalog.tools.values()].map((tool) => {
       const definition: Record<string, unknown> = {

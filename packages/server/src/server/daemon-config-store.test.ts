@@ -982,6 +982,63 @@ describe("DaemonConfigStore reload", () => {
     writeFileSync(path.join(gravityHome, "config.json"), `${JSON.stringify(config, null, 2)}\n`);
   }
 
+  describe("plugin entries edited in config.json while the daemon runs", () => {
+    const other = { source: "directory", path: "/other", enabled: true } as const;
+    const local = { source: "directory", path: "/local", enabled: true } as const;
+
+    function disableOther(store: DaemonConfigStore) {
+      const plugins = store.get().plugins ?? {};
+      return store.patch({
+        plugins: { ...plugins, other: { ...plugins.other!, enabled: false } },
+      });
+    }
+
+    function removeOther(store: DaemonConfigStore) {
+      const { other: _removed, ...rest } = store.get().plugins ?? {};
+      return store.patch({ plugins: rest });
+    }
+
+    test("keeps a hand-added entry on disk when another plugin changes", () => {
+      const { gravityHome, store, persisted } = createReloadableStore({
+        initialPersisted: { version: 1, plugins: { other } },
+      });
+      writeConfig(gravityHome, { ...persisted, plugins: { other, local } });
+
+      disableOther(store);
+
+      expect(loadPersistedConfig(gravityHome).plugins).toEqual({
+        other: { ...other, enabled: false },
+        local,
+      });
+      expect(store.get().plugins).toEqual({ other: { ...other, enabled: false } });
+    });
+
+    test("does not write back an entry removed by hand when another plugin changes", () => {
+      const { gravityHome, store, persisted } = createReloadableStore({
+        initialPersisted: { version: 1, plugins: { other, local } },
+      });
+      writeConfig(gravityHome, { ...persisted, plugins: { other } });
+
+      disableOther(store);
+
+      expect(loadPersistedConfig(gravityHome).plugins).toEqual({
+        other: { ...other, enabled: false },
+      });
+    });
+
+    test("removing a plugin deletes only that entry from disk", () => {
+      const { gravityHome, store, persisted } = createReloadableStore({
+        initialPersisted: { version: 1, plugins: { other } },
+      });
+      writeConfig(gravityHome, { ...persisted, plugins: { other, local } });
+
+      removeOther(store);
+
+      expect(loadPersistedConfig(gravityHome).plugins).toEqual({ local });
+      expect(store.get().plugins).toEqual({});
+    });
+  });
+
   test("applies mutable edits and reports startup-only edits", () => {
     const { gravityHome, store, persisted } = createReloadableStore();
     writeConfig(gravityHome, {

@@ -16,6 +16,10 @@ const patchedPackages = [
     nodeModulesPath: "node_modules/react-native",
     patchPrefix: "react-native+",
   },
+  {
+    nodeModulesPath: "node_modules/react-native-uitextview",
+    patchPrefix: "react-native-uitextview+",
+  },
   // Remove after react-native-unistyles ships
   // https://github.com/jpudysz/react-native-unistyles/pull/1203.
   {
@@ -37,6 +41,12 @@ const patchedPackages = [
   {
     nodeModulesPath: "node_modules/@mattermost/react-native-paste-input",
     patchPrefix: "@mattermost+react-native-paste-input+",
+  },
+  // Backport of https://github.com/mermaid-js/mermaid/pull/8459 (lexer half): a flowchart label
+  // with an "@" parses. The patch header has the details. Remove when the app uses mermaid 12.
+  {
+    nodeModulesPath: "node_modules/mermaid",
+    patchPrefix: "mermaid+",
   },
   {
     nodeModulesPath: "packages/server/node_modules/@opencode-ai/sdk",

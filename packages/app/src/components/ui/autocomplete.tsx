@@ -14,7 +14,7 @@ import { useTranslation } from "react-i18next";
 import { Folder } from "lucide-react-native";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
 import { MaterialFileIcon } from "@/components/material-file-icon";
-import { getAutocompleteScrollOffset } from "./autocomplete-utils";
+import { getScrollOffsetToRevealItem } from "./scroll-reveal";
 import { isWeb } from "@/constants/platform";
 
 export interface AutocompleteOption {
@@ -225,7 +225,7 @@ export function Autocomplete({
       return;
     }
 
-    const nextOffset = getAutocompleteScrollOffset({
+    const nextOffset = getScrollOffsetToRevealItem({
       currentOffset: scrollOffsetRef.current,
       viewportHeight: viewportHeightRef.current,
       itemTop: layout.top,

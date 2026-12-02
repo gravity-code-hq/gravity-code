@@ -2,11 +2,10 @@ import { type ChildProcess, type ChildProcessWithoutNullStreams } from "node:chi
 import { query, type Options, type Query, type SpawnOptions } from "@anthropic-ai/claude-agent-sdk";
 
 import {
-  createProviderEnv,
   createProviderEnvSpec,
   type ProviderRuntimeSettings,
 } from "../../provider-launch-config.js";
-import { buildSelfNodeCommand } from "../../../gravity-env.js";
+import { buildSelfNodeCommand, createExternalProcessEnv } from "../../../gravity-env.js";
 import { spawnProcess } from "../../../../utils/spawn.js";
 
 // Keep the raw SDK query import in this module only. Claude process launch behavior
@@ -74,11 +73,13 @@ function applyRuntimeSettingsToClaudeOptions(
         runtimeSettings,
         overlays: [launchEnv],
       });
-      const providerEnv = createProviderEnv({
-        baseEnv: spawnOptions.env,
-        runtimeSettings,
-        overlays: [launchEnv],
-      });
+      // Keep the SDK's own version marker. Without it and without an entrypoint, Claude Code
+      // labels the process a bare `claude -p` run (`sdk-cli`) and never writes the automatic
+      // chat title (`ai-title`) to the transcript. The SDK sets this to its own version on
+      // every query, so the value never comes from a parent Claude Code session.
+      providerEnvSpec.envOverlay.CLAUDE_AGENT_SDK_VERSION =
+        spawnOptions.env.CLAUDE_AGENT_SDK_VERSION;
+      const providerEnv = createExternalProcessEnv(spawnOptions.env, providerEnvSpec.envOverlay);
       const selfNodeCommand = isDefaultRuntime
         ? buildSelfNodeCommand(resolved.args, providerEnv)
         : null;

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { expect, test } from "vitest";
@@ -40,6 +40,14 @@ test("agent fetch RPCs tolerate an agent whose workspace project record is gone"
     const history = await client.fetchAgentHistory({
       requestId: "req-agent-rpc-history",
     });
+    // Count full history reads while leaving the daemon's real storage in use.
+    const storage = daemon.daemon.agentStorage;
+    const list = storage.list.bind(storage);
+    let historyReads = 0;
+    storage.list = () => {
+      historyReads += 1;
+      return list();
+    };
     const orphanAgent = await client.fetchAgent({
       requestId: "req-agent-rpc-detail",
       agentId: fixture.orphanAgentId,
@@ -68,12 +76,59 @@ test("agent fetch RPCs tolerate an agent whose workspace project record is gone"
       archivedAt: ORPHAN_ARCHIVED_AT,
       project: null,
     });
+    expect(historyReads).toBe(0);
   } finally {
     await client?.close().catch(() => undefined);
     await daemon?.close().catch(() => undefined);
     for (const target of fixture.cleanupPaths) {
       rmSync(target, { recursive: true, force: true });
     }
+  }
+});
+
+test("history search filters before pagination and keeps newest matches first", async () => {
+  const fixture = seedStaleAgentFixture();
+  let daemon: TestGravityDaemon | null = null;
+  let client: DaemonClient | null = null;
+  try {
+    const agentsDir = path.join(fixture.gravityHomeRoot, ".gravity", "agents");
+    const template = JSON.parse(
+      readFileSync(path.join(agentsDir, `${fixture.healthyAgentId}.json`), "utf8"),
+    );
+    for (const [id, title, updatedAt] of [
+      ["newer-partial", "Unbilled usage", "2026-06-29T13:00:00.000Z"],
+      ["unrelated", "Terminal resizing", "2026-06-29T12:00:00.000Z"],
+      ["older-exact", "bill", "2026-06-28T12:00:00.000Z"],
+    ]) {
+      writeJson(path.join(agentsDir, `${id}.json`), {
+        ...template,
+        id,
+        title,
+        updatedAt,
+        lastActivityAt: updatedAt,
+      });
+    }
+    daemon = await createTestGravityDaemon({
+      gravityHomeRoot: fixture.gravityHomeRoot,
+      cleanup: false,
+    });
+    client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
+    await client.connect();
+    const first = await client.fetchAgentHistory({ search: "bill", page: { limit: 1 } });
+    expect(first.entries.map((entry) => entry.agent.id)).toEqual(["newer-partial"]);
+    expect(first.pageInfo.hasMore).toBe(true);
+    expect(first.pageInfo.nextCursor).toBeTypeOf("string");
+    const second = await client.fetchAgentHistory({
+      search: "bill",
+      page: { limit: 1, cursor: first.pageInfo.nextCursor! },
+    });
+    expect(second.entries.map((entry) => entry.agent.id)).toEqual(["older-exact"]);
+    expect(second.pageInfo.hasMore).toBe(false);
+    expect(second.entries[0].searchMatches).toBeUndefined();
+  } finally {
+    await client?.close().catch(() => undefined);
+    await daemon?.close().catch(() => undefined);
+    for (const target of fixture.cleanupPaths) rmSync(target, { recursive: true, force: true });
   }
 });
 
@@ -89,7 +144,7 @@ function seedStaleAgentFixture(): StaleAgentFixture {
   const orphanWorkspaceId = "c:\\Users\\gravity\\stale-project";
   const orphanProjectId = "proj-removed-agent-rpc";
   const healthyAgentId = "agent-healthy-rpc";
-  const orphanAgentId = "agent-orphan-rpc";
+  const orphanAgentId = "a41e87d0-3847-4e20-b8f0-9783be8a29aa";
 
   mkdirSync(projectsDir, { recursive: true });
   mkdirSync(agentsDir, { recursive: true });

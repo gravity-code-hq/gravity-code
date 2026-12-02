@@ -5,6 +5,9 @@ import {
   interactWithStreamingCard,
   expectWholeCompletedCard,
   expectBothConsecutiveTools,
+  withRepeatedOutputTimeline,
+  readOldestPluginReplacement,
+  expectOldestPluginReplacementReadable,
 } from "../support/helpers/plugin-timeline";
 
 for (const width of [1100, 390]) {
@@ -31,5 +34,17 @@ test("Overview preserves both consecutive tool plugin cards", async ({ page }, i
     await expectBothConsecutiveTools(page);
     await page.reload({ waitUntil: "domcontentloaded" });
     await expectBothConsecutiveTools(page);
+  });
+});
+
+test("keeps older plugin replacements readable when source messages reuse local output IDs", async ({
+  page,
+}, info) => {
+  await withRepeatedOutputTimeline(page, info, async () => {
+    await readOldestPluginReplacement(page);
+    await expectOldestPluginReplacementReadable(page);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await readOldestPluginReplacement(page);
+    await expectOldestPluginReplacementReadable(page);
   });
 });

@@ -223,6 +223,12 @@ export async function resolveDesktopDaemonStatus(): Promise<DesktopDaemonStatus>
   const home = getGravityHome();
 
   try {
+    // The app polls this while no local daemon runs. Answer that case in-process,
+    // since launching the CLI once per poll keeps spawning processes while idle.
+    if (!(await readDaemonInstance(home))) {
+      return statusFromDaemonProbe({ localDaemon: "stopped" }, home);
+    }
+
     const payload = (await runExternalCliJsonCommand([
       "daemon",
       "status",
@@ -233,7 +239,7 @@ export async function resolveDesktopDaemonStatus(): Promise<DesktopDaemonStatus>
     return statusFromDaemonProbe(payload, home);
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
-    logDesktopDaemonLifecycle("resolveStatus CLI command failed", { error: errorMessage });
+    logDesktopDaemonLifecycle("resolveStatus failed", { error: errorMessage });
     return {
       serverId: "",
       status: "errored",
@@ -257,7 +263,7 @@ function normalizeVersion(version: string | null): string | null {
 }
 
 function shouldRestartForVersion(current: DesktopDaemonStatus): boolean {
-  if (!current.ownedByDesktop) return false;
+  if (!current.desktopManaged) return false;
   const appVersion = normalizeVersion(resolveDesktopAppVersion());
   const daemonVersion = normalizeVersion(current.version);
   return Boolean(appVersion && daemonVersion && appVersion !== daemonVersion);
@@ -324,12 +330,13 @@ export async function stopDesktopDaemon(
 ): Promise<DesktopDaemonStatus> {
   const home = getGravityHome();
   const instance = await readDaemonInstance(home);
-  const owned = Boolean(
+  const launchedThisSession = Boolean(
     instance &&
     ownedLaunch &&
     ownedLaunch.home === home &&
     isSameDaemonInstance(instance, ownedLaunch.instance),
   );
+  const owned = launchedThisSession || (await replacesDesktopDaemon(reason, instance));
   const explicit =
     reason === "manual_ipc" &&
     confirmedInstance &&
@@ -349,8 +356,26 @@ export async function stopDesktopDaemon(
       await runExternalCliJsonCommand(["daemon", "stop", "--host", ready.listen, "--json"]);
     },
   });
-  if (owned) ownedLaunch = null;
+  if (launchedThisSession) ownedLaunch = null;
   return resolveDesktopDaemonStatus();
+}
+
+/** An app update or a version mismatch replaces the daemon with the one this Desktop bundles. */
+function isReplacement(reason: DesktopDaemonStopReason): boolean {
+  return reason === "app_update" || reason === "version_mismatch";
+}
+
+/**
+ * While Desktop manages the built-in daemon, a replacement applies to every daemon Desktop
+ * launched, which `gravity.pid` records as `desktopManaged`. That includes one an earlier Desktop
+ * session left running. Other automatic stops apply only to a daemon this session launched.
+ */
+async function replacesDesktopDaemon(
+  reason: DesktopDaemonStopReason,
+  instance: DaemonInstance | null,
+): Promise<boolean> {
+  if (!isReplacement(reason) || instance?.desktopManaged !== true) return false;
+  return (await getDesktopSettingsStore().get()).daemon.manageBuiltInDaemon;
 }
 
 async function restartDaemon(): Promise<DesktopDaemonStatus> {

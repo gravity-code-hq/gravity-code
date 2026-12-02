@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, test, afterEach } from "vitest";
 import type { ForgeService } from "../services/forge-service.js";
+import { createGitHubService } from "../services/github-service.js";
 import { createGitLabService } from "../services/gitlab-service.js";
 import {
   getCheckoutSnapshotFacts,
@@ -869,7 +870,7 @@ describe.skipIf(isPlatform("win32"))("worktree-core POSIX-only", () => {
         second.worktree.worktreePath,
         "remote.gravity-pr-14.url",
       );
-      const metadata = readGravityWorktreeMetadata(second.worktree.worktreePath);
+      const metadata = await readGravityWorktreeMetadata(second.worktree.worktreePath);
       const facts = await getCheckoutSnapshotFacts(second.worktree.worktreePath, { gravityHome });
 
       expect(second.worktree.branchName).toBe("feature/gitlab-mr-1");
@@ -1134,7 +1135,7 @@ describe.skipIf(isPlatform("win32"))("worktree-core POSIX-only", () => {
         createCoreDeps({ github }),
       );
       writeFileSync(
-        getGravityWorktreeMetadataPath(second.worktree.worktreePath),
+        await getGravityWorktreeMetadataPath(second.worktree.worktreePath),
         `${JSON.stringify({ version: 1, baseRefName: "main" }, null, 2)}\n`,
         "utf8",
       );
@@ -1422,6 +1423,93 @@ describe.skipIf(isPlatform("win32"))("worktree-core POSIX-only", () => {
           createCoreDeps(),
         ),
       ).rejects.toBeInstanceOf(UnknownBranchError);
+    });
+
+    test("checks out the base repository's pull request when the fork has its own pull request with that number", async () => {
+      const { tempDir, repoDir, gravityHome } = createGitRepo();
+      cleanupPaths.push(tempDir);
+      // A fork clone: origin is the fork, upstream is the base repository, and both have a
+      // pull request #42 with different heads.
+      const pullRequestHeads: Record<string, string> = {};
+      for (const name of ["fork", "base"]) {
+        const bareDir = path.join(tempDir, `${name}.git`);
+        execFileSync("git", ["clone", "--bare", repoDir, bareDir], { stdio: "pipe" });
+        pullRequestHeads[name] = execFileSync("git", [
+          "-c",
+          "user.name=Test",
+          "-c",
+          "user.email=test@test.com",
+          `--git-dir=${bareDir}`,
+          "commit-tree",
+          "main^{tree}",
+          "-p",
+          "main",
+          "-m",
+          `${name} pull request 42`,
+        ])
+          .toString()
+          .trim();
+        execFileSync("git", [
+          `--git-dir=${bareDir}`,
+          "update-ref",
+          "refs/pull/42/head",
+          pullRequestHeads[name],
+        ]);
+      }
+      const remotes = [
+        { name: "origin", url: "https://github.com/someone/gravity.git", dir: "fork.git" },
+        { name: "upstream", url: "git@github.com:gravity-code-hq/gravity.git", dir: "base.git" },
+      ];
+      for (const remote of remotes) {
+        execFileSync("git", ["remote", "add", remote.name, remote.url], { cwd: repoDir });
+        execFileSync(
+          "git",
+          ["config", `url.${path.join(tempDir, remote.dir)}.insteadOf`, remote.url],
+          { cwd: repoDir },
+        );
+      }
+      // gh resolves the base repository for a clone with an upstream remote.
+      const ghReplies = [
+        JSON.stringify({ owner: { login: "gravity-code-hq" }, name: "gravity", parent: null }),
+        JSON.stringify({
+          data: {
+            repository: {
+              pullRequest: {
+                number: 42,
+                baseRefName: "main",
+                headRefName: "feature/base-pr",
+                isCrossRepository: false,
+                headRepositoryOwner: { login: "gravity-code-hq" },
+                headRepository: {
+                  sshUrl: "git@github.com:gravity-code-hq/gravity.git",
+                  url: "https://github.com/gravity-code-hq/gravity",
+                },
+              },
+            },
+          },
+        }),
+      ];
+      const github = createGitHubService({
+        runner: async () => ({ stdout: ghReplies.shift() ?? "{}", stderr: "" }),
+        resolveGhPath: async () => "/usr/bin/gh",
+      });
+
+      const result = await createCoreWorktree(
+        {
+          cwd: repoDir,
+          action: "checkout",
+          checkoutSource: { kind: "change_request", forge: "github", number: 42 },
+          gravityHome,
+        },
+        createCoreDeps({ github }),
+      );
+
+      expect(result.worktree.branchName).toBe("feature/base-pr");
+      expect(
+        execFileSync("git", ["rev-parse", "HEAD"], { cwd: result.worktree.worktreePath })
+          .toString()
+          .trim(),
+      ).toBe(pullRequestHeads.base);
     });
 
     test("creates the agent-create worktree input shape", async () => {

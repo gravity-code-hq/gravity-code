@@ -93,13 +93,48 @@ describe("OpenCodeBridge", () => {
     );
   });
 
+  test("builds the unbound tool manifest when OpenCode first requests it", async () => {
+    const gravityHome = await mkdtemp(path.join(tmpdir(), "gravity-opencode-bridge-"));
+    temporaryDirectories.push(gravityHome);
+    const builds: string[] = [];
+    const bridge = new OpenCodeBridge({ gravityHome, logger: createTestLogger() });
+    await bridge.start();
+    try {
+      bridge.setManifestCatalogFactory(() => {
+        builds.push("first");
+        return createCatalog();
+      });
+      bridge.setManifestCatalogFactory(() => {
+        builds.push("second");
+        return createCatalog();
+      });
+      expect(builds).toEqual([]);
+
+      const plugin = readPluginOptions(bridge.decorateServerEnv({}));
+      const headers = { Authorization: `Bearer ${plugin.token}` };
+      const readToolNames = async () => {
+        const response = await fetch(`${plugin.baseUrl}/_internal/opencode/tools`, { headers });
+        const manifest = (await response.json()) as { tools: Array<{ name: string }> };
+        return manifest.tools.map((tool) => tool.name);
+      };
+      expect(await readToolNames()).toEqual(["echo_context"]);
+      expect(await readToolNames()).toEqual(["echo_context"]);
+      expect(builds).toEqual(["second"]);
+
+      bridge.setManifestCatalogFactory(null);
+      expect(await readToolNames()).toEqual([]);
+    } finally {
+      await bridge.close();
+    }
+  });
+
   test("serves authenticated session context and caller-scoped tools", async () => {
     const gravityHome = await mkdtemp(path.join(tmpdir(), "gravity-opencode-bridge-"));
     temporaryDirectories.push(gravityHome);
     const catalog = createCatalog();
     const bridge = new OpenCodeBridge({ gravityHome, logger: createTestLogger() });
     await bridge.start();
-    bridge.setManifestCatalog(catalog);
+    bridge.setManifestCatalogFactory(() => catalog);
     const release = bridge.bindSession({
       sessionId: "ses_one",
       env: {

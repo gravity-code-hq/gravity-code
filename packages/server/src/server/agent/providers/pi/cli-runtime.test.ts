@@ -1,9 +1,11 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
+import { setImmediate as waitForImmediate } from "node:timers/promises";
 import pino from "pino";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 
+import { PiRpcAgentClient } from "./agent.js";
 import { PiCliRuntime } from "./cli-runtime.js";
 import type { PiRuntimeLaunch } from "./runtime.js";
 
@@ -58,6 +60,15 @@ function onPiCommand(child: PiChild, handler: (command: Record<string, unknown>)
       const line = buffer.slice(0, newlineIndex);
       buffer = buffer.slice(newlineIndex + 1);
       handler(JSON.parse(line) as Record<string, unknown>);
+    }
+  });
+}
+
+/** Kill the child the moment it receives `type`, so the request is in flight when it dies. */
+function exitOnCommand(child: PiChild, type: string): void {
+  onPiCommand(child, (command) => {
+    if (command.type === type) {
+      child.emit("exit", 1, null);
     }
   });
 }
@@ -314,6 +325,27 @@ describe("PiCliRuntime", () => {
     }
   });
 
+  test("prompt waits beyond the control-plane timeout while Pi runs extension preflight", async () => {
+    vi.useFakeTimers();
+    const child = createPiChild();
+    const pendingPrompt = capturePendingCommand(child, "prompt");
+    const session = await createRuntime(child).startSession({ cwd: "/workspace/project" });
+
+    try {
+      const promptPromise = session.prompt("hello");
+      void promptPromise.catch(() => {});
+      const promptCommand = await pendingPrompt;
+      // An extension asks the user a question before the run starts; they answer two minutes later.
+      await vi.advanceTimersByTimeAsync(120_000);
+      writePiResponse(child, promptCommand, {});
+
+      await expect(promptPromise).resolves.toMatchObject({ requestId: promptCommand.id });
+    } finally {
+      vi.useRealTimers();
+      await session.close();
+    }
+  });
+
   test("compact waits beyond the default control-plane timeout for a late response", async () => {
     vi.useFakeTimers();
     const child = createPiChild();
@@ -368,6 +400,26 @@ describe("PiCliRuntime", () => {
     expect(child.killedSignals).toContain("SIGTERM");
   });
 
+  test("queues a prompt that arrives while Pi runs a turn it started itself", async () => {
+    // Pi starts runs on its own (an extension message, a background result) and reports
+    // them only at agent_start. Until then it rejects a prompt without streamingBehavior.
+    const child = createPiChild();
+    replyToCommands(child, (command) => {
+      if (command.type !== "prompt") return {};
+      if (!command.streamingBehavior) {
+        throw new Error(
+          "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.",
+        );
+      }
+      return { disposition: "queued" };
+    });
+    const session = await createRuntime(child).startSession({ cwd: "/workspace/project" });
+
+    await expect(session.prompt("check the build")).resolves.toMatchObject({
+      requestId: expect.any(String),
+    });
+  });
+
   test("sends the steer RPC frame", async () => {
     const child = createPiChild();
     replyToCommands(child, () => ({}));
@@ -396,6 +448,97 @@ describe("PiCliRuntime", () => {
     const command = await steerCommand;
     expect(command).toMatchObject({ type: "steer", message: "focus on error handling" });
     expect(command.images).toBeUndefined();
+  });
+
+  test.each([
+    { disposition: "started", agentInvoked: true },
+    { disposition: "queued", agentInvoked: true },
+  ])(
+    "maps a $disposition prompt disposition to agentInvoked $agentInvoked",
+    async ({ disposition, agentInvoked }) => {
+      const child = createPiChild();
+      replyToCommands(child, (command) => (command.type === "prompt" ? { disposition } : {}));
+      const session = await createRuntime(child).startSession({ cwd: "/workspace/project" });
+
+      await expect(session.prompt("summarize README.md")).resolves.toMatchObject({ agentInvoked });
+    },
+  );
+
+  test("preserves an explicit agentInvoked result in a prompt response", async () => {
+    const child = createPiChild();
+    replyToCommands(child, () => ({ disposition: "started", agentInvoked: false }));
+    const session = await createRuntime(child).startSession({ cwd: "/workspace/project" });
+
+    await expect(session.prompt("hello")).resolves.toEqual({
+      requestId: expect.any(String),
+      agentInvoked: false,
+    });
+  });
+
+  test("completes when an input extension handles a prompt without a model run", async () => {
+    const child = createPiChild();
+    replyToCommands(child, (command) => {
+      if (command.type === "prompt") {
+        const notification = {
+          type: "extension_ui_request",
+          id: "handled",
+          method: "notify",
+          message: "Handled by extension",
+        };
+        child.stdout.write(`${JSON.stringify(notification)}\n`);
+        return { disposition: "handled" };
+      }
+      return { sessionId: "pi-session-1", isStreaming: false };
+    });
+    const client = new PiRpcAgentClient({
+      logger: pino({ level: "silent" }),
+      runtime: createRuntime(child),
+    });
+    const session = await client.createSession({ provider: "pi", cwd: "/workspace/project" });
+    onTestFinished(() => session.close());
+
+    await expect(session.run("hello")).resolves.toMatchObject({
+      timeline: expect.arrayContaining([
+        expect.objectContaining({ type: "notification", message: "Handled by extension" }),
+      ]),
+    });
+  });
+
+  test("waits for the reply when a handled slash command starts a model run", async () => {
+    const child = createPiChild();
+    let isStreaming = false;
+    replyToCommands(child, (command) => {
+      if (command.type === "prompt") {
+        isStreaming = true;
+        return { disposition: "handled" };
+      }
+      return { sessionId: "pi-session-1", isStreaming };
+    });
+    const client = new PiRpcAgentClient({
+      logger: pino({ level: "silent" }),
+      runtime: createRuntime(child),
+    });
+    const session = await client.createSession({ provider: "pi", cwd: "/workspace/project" });
+    onTestFinished(() => session.close());
+
+    const reply = session.run("/ask hello");
+    // Pi acknowledges the command while its model run is starting, before agent_start.
+    await waitForImmediate();
+    await waitForImmediate();
+    child.stdout.write(`${JSON.stringify({ type: "agent_start" })}\n`);
+    const message = { role: "assistant", content: [{ type: "text", text: "Hello" }] };
+    const update = {
+      type: "message_update",
+      message,
+      assistantMessageEvent: { type: "text_delta", delta: "Hello" },
+    };
+    child.stdout.write(`${JSON.stringify(update)}\n`);
+    child.stdout.write(
+      `${JSON.stringify({ type: "agent_end", messages: [message], willRetry: false })}\n`,
+    );
+    child.stdout.write(`${JSON.stringify({ type: "agent_settled" })}\n`);
+
+    await expect(reply).resolves.toMatchObject({ finalText: "Hello" });
   });
 
   test("sends the clear_queue RPC frame", async () => {
@@ -505,5 +648,26 @@ describe("PiCliRuntime", () => {
 
     // Neither RPC returned usable data — should resolve with empty object
     expect(stats).toEqual({});
+  });
+
+  // A dead runtime owns no turn, so interrupting it is already satisfied. Rejecting here
+  // makes AgentManager treat the interrupt as unacknowledged and refuse the stop, which
+  // pins the agent at `running` until the daemon restarts. See issue #3749.
+  test("abort and clearQueue resolve once the Pi process has exited", async () => {
+    const child = createPiChild();
+    const session = await createRuntime(child).startSession({ cwd: "/workspace/project" });
+
+    child.emit("exit", 1, null);
+
+    await expect(session.clearQueue()).resolves.toBeUndefined();
+    await expect(session.abort()).resolves.toBeUndefined();
+  });
+
+  test("abort resolves when the Pi process exits while the abort is in flight", async () => {
+    const child = createPiChild();
+    const session = await createRuntime(child).startSession({ cwd: "/workspace/project" });
+    exitOnCommand(child, "abort");
+
+    await expect(session.abort()).resolves.toBeUndefined();
   });
 });

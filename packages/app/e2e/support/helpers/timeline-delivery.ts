@@ -9,6 +9,7 @@ interface SessionMessage {
 
 interface TimelineSubscriptionWaitOptions {
   timeout?: number;
+  match?: "exact" | "includes";
 }
 
 function readSessionMessage(message: WebSocketMessage): SessionMessage | null {
@@ -40,6 +41,13 @@ export function observeTimelineSubscriptions(page: Page) {
   });
 
   return {
+    /**
+     * Forget what the daemon acknowledged so far, so a wait that follows can only be satisfied
+     * by a subscription sent after this point.
+     */
+    reset(): void {
+      acknowledgedAgentIds = null;
+    },
     async waitForSubscribedAgents(
       agentIds: string[],
       options: TimelineSubscriptionWaitOptions = {},
@@ -49,7 +57,7 @@ export function observeTimelineSubscriptions(page: Page) {
         .poll(() => acknowledgedAgentIds?.slice().sort() ?? null, {
           timeout: options.timeout ?? 15_000,
         })
-        .toEqual(expected);
+        .toEqual(options.match === "includes" ? expect.arrayContaining(expected) : expected);
     },
   };
 }

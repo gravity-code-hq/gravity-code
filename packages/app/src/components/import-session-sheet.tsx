@@ -73,15 +73,19 @@ type RecentSessionsResponse = Awaited<
 
 type SessionsQueryKey = ReadonlyArray<string | number | null>;
 
+function buildSessionsQueryRoot(serverId: string | null, cwd: string | null) {
+  return ["recent-provider-sessions", serverId, cwd] as const;
+}
+
 function buildSessionsQueryKey(input: {
+  serverId: string | null;
   cwd: string | null;
   query: string;
   limit: number;
   provider?: string;
 }): SessionsQueryKey {
   return [
-    "recent-provider-sessions",
-    input.cwd,
+    ...buildSessionsQueryRoot(input.serverId, input.cwd),
     input.query,
     input.limit,
     ...(input.provider === undefined ? [] : [input.provider]),
@@ -95,6 +99,7 @@ interface SessionsQueryConfig {
   // Query's default retry would keep the header spinner turning and pile up
   // in-flight daemon requests behind a dead provider (#2512).
   retry: false;
+  refetchOnMount: true;
   placeholderData: typeof keepPreviousData;
   queryFn: () => Promise<RecentSessionsResponse>;
 }
@@ -103,18 +108,30 @@ function buildSessionsQueriesConfig(args: {
   providersToFetch: AgentProvider[] | null;
   visible: boolean;
   client: RecentProviderSessionsClient | null;
+  serverId: string | null;
   cwd: string | null;
   query: string;
   limit: number;
   hostDisconnectedMessage?: string;
 }): SessionsQueryConfig[] {
-  const { providersToFetch, visible, client, cwd, query, limit, hostDisconnectedMessage } = args;
+  const {
+    providersToFetch,
+    visible,
+    client,
+    serverId,
+    cwd,
+    query,
+    limit,
+    hostDisconnectedMessage,
+  } = args;
   if (providersToFetch === null) return [];
   const enabled = visible && Boolean(client);
   return providersToFetch.map((provider) => ({
-    queryKey: buildSessionsQueryKey({ cwd, query, limit, provider }),
+    queryKey: buildSessionsQueryKey({ serverId, cwd, query, limit, provider }),
     enabled,
     retry: false as const,
+    // An import can invalidate an inactive host. Refresh its listing when observed again.
+    refetchOnMount: true as const,
     placeholderData: keepPreviousData,
     queryFn: async () => {
       if (!client) {
@@ -200,13 +217,21 @@ function ProviderErrorBannerRow({
   const handleRetry = useCallback(() => onRetry(row.provider), [onRetry, row.provider]);
   return (
     <View style={styles.errorRow}>
-      <Text style={styles.errorText}>
-        {t("importSession.status.failedProvider", { provider: row.label })}
-      </Text>
+      <View style={styles.errorContent}>
+        <Text style={styles.errorText}>
+          {t("importSession.status.failedProvider", { provider: row.label })}
+        </Text>
+        {row.message ? (
+          <Text style={styles.errorDetail} selectable>
+            {row.message}
+          </Text>
+        ) : null}
+      </View>
       <Button
         variant="ghost"
         size="xs"
         onPress={handleRetry}
+        loading={row.retrying}
         testID={`import-session-retry-${row.provider}`}
       >
         {t("common.actions.retry")}
@@ -456,7 +481,10 @@ export function ImportSessionSheet({
     [snapshotEntries],
   );
 
-  const sessionsQueryRoot = useMemo(() => ["recent-provider-sessions", scopeCwd], [scopeCwd]);
+  const sessionsQueryRoot = useMemo(
+    () => buildSessionsQueryRoot(serverId, scopeCwd),
+    [serverId, scopeCwd],
+  );
 
   const queriesConfig = useMemo(
     () =>
@@ -464,12 +492,13 @@ export function ImportSessionSheet({
         providersToFetch,
         visible,
         client,
+        serverId,
         cwd: scopeCwd,
         query,
         limit: pageLimit,
         hostDisconnectedMessage: t("workspace.terminal.hostDisconnected"),
       }),
-    [providersToFetch, visible, client, scopeCwd, query, pageLimit, t],
+    [providersToFetch, visible, client, serverId, scopeCwd, query, pageLimit, t],
   );
 
   const queries = useQueries({ queries: queriesConfig });
@@ -606,19 +635,17 @@ export function ImportSessionSheet({
         cwd: entry.cwd,
         ...(target.workspaceId ? { workspaceId: target.workspaceId } : {}),
       });
-      return { agent, target };
-    },
-    onSuccess: ({ agent, target }) => {
+      // A pending import keeps the listing and navigation from the host it was sent to.
+      void queryClient.invalidateQueries({
+        queryKey: sessionsQueryRoot,
+        refetchType: "none",
+      });
       onClose();
       if (target.crossWorkspace) {
         onImported?.(agent);
       } else {
         onImportedAgent?.(agent.id);
       }
-      void queryClient.invalidateQueries({
-        queryKey: sessionsQueryRoot,
-        refetchType: "none",
-      });
     },
   });
 
@@ -649,10 +676,16 @@ export function ImportSessionSheet({
   const handleRetryProvider = useCallback(
     (provider: string) => {
       void queryClient.refetchQueries({
-        queryKey: buildSessionsQueryKey({ cwd: scopeCwd, query, limit: pageLimit, provider }),
+        queryKey: buildSessionsQueryKey({
+          serverId,
+          cwd: scopeCwd,
+          query,
+          limit: pageLimit,
+          provider,
+        }),
       });
     },
-    [pageLimit, query, queryClient, scopeCwd],
+    [pageLimit, query, queryClient, scopeCwd, serverId],
   );
 
   const handleShowAll = useCallback(() => setIsShowingAllDirectories(true), []);
@@ -929,11 +962,21 @@ const styles = StyleSheet.create((theme) => ({
     alignItems: "center",
     justifyContent: "space-between",
     gap: theme.spacing[2],
+    paddingVertical: theme.spacing[1],
+  },
+  errorContent: {
+    flex: 1,
+    minWidth: 0,
+    gap: theme.spacing[1],
   },
   errorText: {
     flexShrink: 1,
     minWidth: 0,
     color: theme.colors.palette.red[300],
+    fontSize: theme.fontSize.sm,
+  },
+  errorDetail: {
+    color: theme.colors.foregroundMuted,
     fontSize: theme.fontSize.sm,
   },
   emptyState: {

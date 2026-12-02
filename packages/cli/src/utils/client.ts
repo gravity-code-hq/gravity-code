@@ -48,11 +48,35 @@ export function buildDaemonConnectionCommandError(options: ConnectOptions & { er
   return {
     code,
     message: `Cannot connect to daemon at ${describeDaemonTarget(options.target)}: ${message}`,
-    details:
-      options.target.kind === "instance"
-        ? `Start with: gravity daemon start --home ${JSON.stringify(options.target.home)}`
-        : "Check the selected endpoint and credentials. SSH transport does not install or start the daemon.",
+    details: describeConnectionRemedy(code, options.target, message),
   };
+}
+
+function describeConnectionRemedy(code: string, target: DaemonTarget, message: string): string {
+  if (code === "AUTH_REQUIRED")
+    return "The daemon requires a password. Set GRAVITY_PASSWORD and retry.";
+  if (code === "AUTH_FAILED")
+    return "The daemon rejected the password. Check GRAVITY_PASSWORD and retry.";
+  if (target.kind === "instance")
+    return `Start with: gravity daemon start --home ${JSON.stringify(target.home)}`;
+  const tlsUrl =
+    message === "Unexpected server response: 400" ? tlsUrlForBareHost(target.host.trim()) : null;
+  if (tlsUrl)
+    return `The endpoint returned HTTP 400 to a plaintext WebSocket request. If this endpoint uses TLS, use ${tlsUrl}.`;
+  return "Check the selected endpoint and credentials. SSH transport does not install or start the daemon.";
+}
+
+function tlsUrlForBareHost(host: string): string | null {
+  // Only a bare host:port can be a mistyped TLS endpoint; URIs, sockets and offers are explicit.
+  if (host.includes("://") || /^[/~\\#]/.test(host)) return null;
+  // A port on its own means 127.0.0.1, the same as when connecting.
+  const normalized = normalizeDaemonHost(host);
+  if (!normalized || normalized.includes("://")) return null;
+  try {
+    return buildDaemonWebSocketUrl(normalizeHostPort(normalized), { useTls: true });
+  } catch {
+    return null;
+  }
 }
 
 export function normalizeDaemonHost(raw: string): string | null {
@@ -353,6 +377,8 @@ interface AgentLike {
   title?: string | null;
 }
 
+const FULL_AGENT_UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 /**
  * Resolve an agent ID from a partial ID or name.
  * Supports:
@@ -368,6 +394,11 @@ export function resolveAgentId(idOrName: string, agents: AgentLike[]): string | 
   }
 
   const query = idOrName.toLowerCase();
+
+  // A complete agent UUID is an exact identity, never a name search fallback.
+  if (FULL_AGENT_UUID_PATTERN.test(idOrName)) {
+    return agents.find((a) => a.id.toLowerCase() === query)?.id ?? null;
+  }
 
   // Try exact ID match first
   const exactMatch = agents.find((a) => a.id === idOrName);

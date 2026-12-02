@@ -108,6 +108,8 @@ export function createForgeCliRunner(options: CreateForgeCliRunnerOptions): Forg
       envOverlay: { ...options.envOverlay, ...runOptions.envOverlay },
       maxBuffer: 10 * 1024 * 1024,
       timeout: options.timeoutMs,
+      // execFile sends one signal at the deadline. A CLI can ignore SIGTERM.
+      killSignal: "SIGKILL",
     });
 
   function normalizeError(
@@ -307,6 +309,8 @@ export async function probeHostViaCliAuthStatus(
     await execCommand(options.cli, ["auth", "status", "--hostname", options.host], {
       envOverlay: options.envOverlay,
       timeout: CLI_AUTH_PROBE_TIMEOUT_MS,
+      // execFile sends one signal at the deadline. A CLI can ignore SIGTERM.
+      killSignal: "SIGKILL",
     });
     return true;
   } catch {

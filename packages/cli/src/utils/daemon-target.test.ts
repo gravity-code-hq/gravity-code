@@ -1,5 +1,6 @@
 import { test, expect } from "vitest";
 import { selectDaemonTarget, describeDaemonTarget } from "./daemon-target.js";
+import { buildDaemonConnectionCommandError } from "./client.js";
 
 test("explicit selectors win over both environment selectors", () => {
   const env = { GRAVITY_HOME: "/tmp/a", GRAVITY_HOST: "unused:12345" };
@@ -29,4 +30,12 @@ test("endpoint descriptions redact pairing material and credentials", () => {
   expect(
     describeDaemonTarget({ kind: "endpoint", host: "https://app.gravity.example/#offer=private" }),
   ).not.toContain("private");
+});
+
+test("TLS guidance keeps port 80 from the bare endpoint", () => {
+  const result = buildDaemonConnectionCommandError({
+    target: { kind: "endpoint", host: "example.test:80" },
+    error: new Error("Unexpected server response: 400"),
+  });
+  expect(result.details).toContain("wss://example.test:80/ws");
 });

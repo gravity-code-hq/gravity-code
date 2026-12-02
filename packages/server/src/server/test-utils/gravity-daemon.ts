@@ -20,6 +20,7 @@ interface TestGravityDaemonOptions {
   downloadTokenTtlMs?: number;
   corsAllowedOrigins?: string[];
   listen?: string;
+  listenPort?: number;
   logger?: Parameters<typeof createGravityDaemon>[1];
   mcpEnabled?: boolean;
   mcpDebug?: boolean;
@@ -97,7 +98,7 @@ export async function createTestGravityDaemon(
   let lastError: unknown;
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    const { config, gravityHomeRoot, gravityHome, staticDir } =
+    const { config, gravityHomeRoot, gravityHome, staticDir, createdDirs } =
       await prepareTestDaemonConfig(options);
     const logger = options.logger ?? pino({ level: "silent" });
     const daemon = await createGravityDaemon(config, logger, {
@@ -118,10 +119,7 @@ export async function createTestGravityDaemon(
         await daemon.agentManager.flush().catch(() => undefined);
         if (options.cleanup ?? true) {
           await new Promise((r) => setTimeout(r, 50));
-          await Promise.all([
-            rm(gravityHomeRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }),
-            rm(staticDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }),
-          ]);
+          await removeDirs([gravityHomeRoot, staticDir]);
         }
       };
 
@@ -136,10 +134,8 @@ export async function createTestGravityDaemon(
     } catch (error) {
       lastError = error;
       await daemon.stop().catch(() => undefined);
-      await Promise.all([
-        rm(gravityHomeRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }),
-        rm(staticDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }),
-      ]);
+      // A failed attempt removes only what it created: a caller-supplied home keeps its serverId.
+      await removeDirs(createdDirs);
 
       if (
         (!isAddressInUseError(error) && !isStartupTimeoutError(error)) ||
@@ -158,19 +154,34 @@ interface PreparedTestDaemonConfig {
   gravityHomeRoot: string;
   gravityHome: string;
   staticDir: string;
+  createdDirs: string[];
+}
+
+async function removeDirs(dirs: string[]): Promise<void> {
+  await Promise.all(
+    dirs.map((dir) => rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })),
+  );
+}
+
+async function createTempDir(prefix: string, createdDirs: string[]): Promise<string> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), prefix));
+  createdDirs.push(dir);
+  return dir;
 }
 
 async function prepareTestDaemonConfig(
   options: TestGravityDaemonOptions,
 ): Promise<PreparedTestDaemonConfig> {
+  const createdDirs: string[] = [];
   const gravityHomeRoot =
-    options.gravityHomeRoot ?? (await mkdtemp(path.join(os.tmpdir(), "gravity-home-")));
+    options.gravityHomeRoot ?? (await createTempDir("gravity-home-", createdDirs));
   const gravityHome = path.join(gravityHomeRoot, ".gravity");
   await mkdir(gravityHome, { recursive: true });
-  const staticDir = options.staticDir ?? (await mkdtemp(path.join(os.tmpdir(), "gravity-static-")));
+  const staticDir = options.staticDir ?? (await createTempDir("gravity-static-", createdDirs));
   const listenHost = options.listen ?? "127.0.0.1";
+  const listenPort = options.listenPort ?? 0;
   const config: GravityDaemonConfig = {
-    listen: `${listenHost}:0`,
+    listen: `${listenHost}:${listenPort}`,
     gravityHome,
     daemonVersion: options.daemonVersion,
     desktopManaged: options.desktopManaged,
@@ -205,7 +216,7 @@ async function prepareTestDaemonConfig(
     pluginsEnabled: options.pluginsEnabled,
     plugins: options.plugins,
   };
-  return { config, gravityHomeRoot, gravityHome, staticDir };
+  return { config, gravityHomeRoot, gravityHome, staticDir, createdDirs };
 }
 
 function isAddressInUseError(error: unknown): boolean {

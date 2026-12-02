@@ -24,6 +24,8 @@ import {
 } from "node:fs";
 import { spawnSync } from "node:child_process";
 import * as pty from "node-pty";
+import xterm from "@xterm/headless";
+import { renderTerminalSnapshotToAnsi } from "@gravity/protocol/terminal-snapshot";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { setImmediate as waitForImmediate, setTimeout as delay } from "node:timers/promises";
@@ -48,6 +50,10 @@ function getRowText(state: ReturnType<TerminalSession["getState"]>, rowIndex: nu
 // Extract all visible lines as array (trimmed, empty lines included)
 function getLines(state: ReturnType<TerminalSession["getState"]>): string[] {
   return state.grid.map(rowToText);
+}
+
+function rowHasChar(row: TerminalRow, char: string): boolean {
+  return row.some((cell) => cell.char === char);
 }
 
 // Wait for terminal state to match expected lines
@@ -559,6 +565,44 @@ describe("createTerminal", () => {
     expect(withoutFlags.scrollbackWrapped).toBeUndefined();
   });
 
+  it("restores CJK text without injected spaces when a snapshot round-trips through the client", async () => {
+    // Each Hangul syllable is a wide char: xterm stores it as a 2-cell pair
+    // whose second cell has no chars. Capturing that continuation as " " made
+    // every restored syllable three columns wide (gravity#3434).
+    const text = "통합 구현은 전체 테스트를 통과했습니다";
+    const session = trackSession(
+      await createTerminal({
+        workspaceId: "ws-test",
+        cwd: realpathSync(tmpdir()),
+        cols: 80,
+        rows: 10,
+        command: process.execPath,
+        args: [
+          "-e",
+          `process.stdout.write(${JSON.stringify(text)}); setInterval(() => {}, 100000);`,
+        ],
+      }),
+    );
+
+    const state = await waitForState(session, (current) => rowHasChar(current.grid[0], "다"));
+
+    // Replay the snapshot the way the client does on tab switch and read the
+    // row back the way a selection copy would.
+    const restored = new xterm.Terminal({ cols: 80, rows: 10, allowProposedApi: true });
+    try {
+      await new Promise<void>((resolve) =>
+        restored.write(renderTerminalSnapshotToAnsi(state), resolve),
+      );
+      expect(restored.buffer.active.getLine(0)?.translateToString(true)).toBe(text);
+    } finally {
+      restored.dispose();
+    }
+
+    // The continuation cell must stay empty so the restore path can skip it.
+    expect(state.grid[0][0].char).toBe("통");
+    expect(state.grid[0][1].char).toBe("");
+  });
+
   it("captures exit diagnostics from the terminal buffer", async () => {
     const session = trackSession(
       await createTerminal({
@@ -968,6 +1012,47 @@ describe.skipIf(isPlatform("win32"))("terminal title", () => {
     expect(result.status).toBe(0);
     expect(result.stdout.split(/\r?\n/)).toContain("GRAVITY_CUSTOM_PROMPT> ");
   });
+
+  it.skipIf(!hasZsh || !isPlatform("linux"))(
+    "strips AppImage runtime vars and ARGV0 before spawning zsh terminals",
+    () => {
+      const homeDir = mkdtempSync(join(tmpdir(), "terminal-zsh-appimage-home-"));
+      temporaryDirs.push(homeDir);
+      writeFileSync(join(homeDir, ".zshrc"), "");
+      const appDir = "/tmp/.mount_Gravity-terminal";
+
+      const env = buildTerminalEnvironment({
+        shell: "/bin/zsh",
+        baseEnv: {
+          HOME: homeDir,
+          PATH: `${appDir}:${appDir}/usr/sbin:/usr/local/bin:/usr/bin:/bin`,
+          APPIMAGE: "/home/user/app/Gravity-x86_64.AppImage",
+          APPDIR: appDir,
+          ARGV0: "/home/user/app/Gravity-x86_64.AppImage",
+          OWD: "/home/user",
+          APPIMAGE_LIBRARY_PATH: `${appDir}/usr/lib`,
+        },
+        gravityCliBinDir: null,
+        gravityHookCliPath: null,
+      });
+
+      expect("APPIMAGE" in env).toBe(false);
+      expect("APPDIR" in env).toBe(false);
+      expect("ARGV0" in env).toBe(false);
+      expect("OWD" in env).toBe(false);
+      expect("APPIMAGE_LIBRARY_PATH" in env).toBe(false);
+      expect(env.PATH).toBe("/usr/local/bin:/usr/bin:/bin");
+
+      const result = spawnSync("/bin/zsh", ["-c", 'sh -c "echo \\$0"'], {
+        cwd: homeDir,
+        env,
+        encoding: "utf8",
+      });
+
+      expect(result.status).toBe(0);
+      expect(result.stdout.trim()).toBe("sh");
+    },
+  );
 
   it.skipIf(!hasZsh)("emits zsh shell integration command completion", async () => {
     const homeDir = mkdtempSync(join(tmpdir(), "terminal-zsh-command-finished-home-"));
