@@ -130,9 +130,7 @@ describe("buildAgentStreamRenderModel", () => {
     const length = MAX_MOUNTED_WEB_WINDOW_ITEMS + 80;
     // Gravity aligns the window on user-message boundaries, so a long turn is
     // a run of rows with no user message in it.
-    const tail = Array.from({ length }, (_, index) =>
-      assistantMessage(`row-${index}`, index % 60),
-    );
+    const tail = Array.from({ length }, (_, index) => assistantMessage(`row-${index}`, index % 60));
 
     const model = buildAgentStreamRenderModel({
       isTurnActive: false,

@@ -70,7 +70,9 @@ async function sampleClosingFenceFrames(page: Page): Promise<ClosingFenceFrameRe
           for (const block of message.querySelectorAll<HTMLElement>(
             'pre, [data-gravity-markdown-tag="pre"]',
           )) {
-            const code = block.querySelector<HTMLElement>('code, [data-gravity-markdown-tag="code"]');
+            const code = block.querySelector<HTMLElement>(
+              'code, [data-gravity-markdown-tag="code"]',
+            );
             const codeText = code?.textContent ?? block.textContent ?? "";
             sample.codeBlockTexts.push(codeText.trimEnd());
             // Opening fence prefixes render as prose; closing artifacts live inside code blocks.

@@ -56,14 +56,18 @@ async function inspect(repoRoot: string): Promise<Stats | null> {
   }
 }
 
-export async function statGravityConfigPath(repoRoot: string): Promise<GravityConfigRevision | null> {
+export async function statGravityConfigPath(
+  repoRoot: string,
+): Promise<GravityConfigRevision | null> {
   const stats = await inspect(repoRoot);
   return stats ? revision(stats) : null;
 }
 
 function admit(stats: Stats): void {
   if (!stats.isFile() || stats.size > MAX_GRAVITY_CONFIG_BYTES) {
-    throw new Error(`gravity.json must be a regular file of at most ${MAX_GRAVITY_CONFIG_BYTES} bytes`);
+    throw new Error(
+      `gravity.json must be a regular file of at most ${MAX_GRAVITY_CONFIG_BYTES} bytes`,
+    );
   }
 }
 
@@ -80,11 +84,17 @@ async function validateConfig(json: unknown): Promise<{
   runtime: GravityConfig;
 }> {
   if (json === null || typeof json !== "object" || Array.isArray(json)) {
-    return { edit: GravityConfigRawSchema.safeParse(json), runtime: GravityConfigSchema.parse(json) };
+    return {
+      edit: GravityConfigRawSchema.safeParse(json),
+      runtime: GravityConfigSchema.parse(json),
+    };
   }
   const scripts = (json as Record<string, unknown>).scripts;
   if (scripts === null || typeof scripts !== "object" || Array.isArray(scripts)) {
-    return { edit: GravityConfigRawSchema.safeParse(json), runtime: GravityConfigSchema.parse(json) };
+    return {
+      edit: GravityConfigRawSchema.safeParse(json),
+      runtime: GravityConfigSchema.parse(json),
+    };
   }
   const withoutScripts = { ...json, scripts: {} };
   let edit = GravityConfigRawSchema.safeParse(withoutScripts);
@@ -276,7 +286,10 @@ class ProjectConfigOwner {
       if (Buffer.byteLength(content) > MAX_GRAVITY_CONFIG_BYTES) {
         return { ok: false, error: { code: "invalid_project_config" } };
       }
-      const tempPath = join(root, `.${GRAVITY_CONFIG_FILE_NAME}.${process.pid}.${randomUUID()}.tmp`);
+      const tempPath = join(
+        root,
+        `.${GRAVITY_CONFIG_FILE_NAME}.${process.pid}.${randomUUID()}.tmp`,
+      );
       try {
         await writeFile(tempPath, content, { flag: "wx" });
         const savedStats = await stat(tempPath);
@@ -328,7 +341,9 @@ export async function readGravityConfig(repoRoot: string): Promise<ReadGravityCo
  * For callers that show a config, such as workspace listings and script status: a slow filesystem
  * answers the last config read instead of none. Edits and execution use readGravityConfig.
  */
-export async function readGravityConfigOrLastKnown(repoRoot: string): Promise<ReadGravityConfigResult> {
+export async function readGravityConfigOrLastKnown(
+  repoRoot: string,
+): Promise<ReadGravityConfigResult> {
   try {
     return (await projectConfig.readOrLastKnown(repoRoot)).runtime;
   } catch (error) {

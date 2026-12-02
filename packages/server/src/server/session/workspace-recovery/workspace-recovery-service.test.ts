@@ -390,7 +390,9 @@ test("restore fetches a deleted local branch from origin and retains its base", 
   await fixture.archiveAndRemove();
   execFileSync("git", ["branch", "-D", "feature"], { cwd: fixture.repoDir });
   await fixture.service.restore(fixture.workspace.workspaceId);
-  expect((await readGravityWorktreeMetadata(fixture.workspace.cwd))?.baseRef).toBe("refs/heads/main");
+  expect((await readGravityWorktreeMetadata(fixture.workspace.cwd))?.baseRef).toBe(
+    "refs/heads/main",
+  );
   expect(
     await getCheckoutStatus(fixture.workspace.cwd, { gravityHome: fixture.gravityHome }),
   ).toMatchObject({

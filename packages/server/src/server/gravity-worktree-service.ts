@@ -267,7 +267,10 @@ async function maybeMarkFirstAgentBranchAutoNameEligible(options: {
     return;
   }
 
-  await writeGravityWorktreeFirstAgentBranchAutoNameMetadata(createdWorktree.worktree.worktreePath, {
-    placeholderBranchName: createdWorktree.worktree.branchName,
-  });
+  await writeGravityWorktreeFirstAgentBranchAutoNameMetadata(
+    createdWorktree.worktree.worktreePath,
+    {
+      placeholderBranchName: createdWorktree.worktree.branchName,
+    },
+  );
 }

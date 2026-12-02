@@ -1599,8 +1599,8 @@ describe.skipIf(isPlatform("win32"))("async worktree metadata", () => {
       const runtime = writeGravityWorktreeRuntimeMetadata(first, { worktreePort: 4101 }).then(() =>
         order.push("first-runtime"),
       );
-      const unrelated = writeGravityWorktreeRuntimeMetadata(second, { worktreePort: 4102 }).then(() =>
-        order.push("second-runtime"),
+      const unrelated = writeGravityWorktreeRuntimeMetadata(second, { worktreePort: 4102 }).then(
+        () => order.push("second-runtime"),
       );
       const naming = writeGravityWorktreeFirstAgentBranchAutoNameMetadata(first, {
         placeholderBranchName: "topic",

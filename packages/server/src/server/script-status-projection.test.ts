@@ -13,7 +13,10 @@ import { WorkspaceScriptPayloadSchema } from "@gravity/protocol/messages";
 import type { ScriptHealthState } from "./script-health-monitor.js";
 import { WorkspaceScriptRuntimeStore } from "./workspace-script-runtime-store.js";
 import { readGravityConfig } from "../utils/worktree.js";
-import { readGravityConfigForEdit, writeGravityConfigForEdit } from "../utils/gravity-config-file.js";
+import {
+  readGravityConfigForEdit,
+  writeGravityConfigForEdit,
+} from "../utils/gravity-config-file.js";
 import type { GravityConfig } from "@gravity/protocol/gravity-config-schema";
 import { createTestLogger } from "../test-utils/test-logger.js";
 

@@ -1,8 +1,5 @@
 import type { AggregatedAgent } from "@/hooks/use-aggregated-agents";
-import {
-  scoreMatch,
-  tokenizeQuery,
-} from "@gravity/protocol/search/text-match";
+import { scoreMatch, tokenizeQuery } from "@gravity/protocol/search/text-match";
 import type { CommandCenterContribution } from "./contributions";
 
 /** Sections that reorder by how well they match the query. */

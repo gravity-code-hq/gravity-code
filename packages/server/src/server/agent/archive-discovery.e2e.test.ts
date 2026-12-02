@@ -6,10 +6,7 @@ import { expect, test } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { z } from "zod";
-import {
-  AgentListItemPayloadSchema,
-  AgentSnapshotPayloadSchema,
-} from "@gravity/protocol/messages";
+import { AgentListItemPayloadSchema, AgentSnapshotPayloadSchema } from "@gravity/protocol/messages";
 import { createTestGravityDaemon } from "../test-utils/gravity-daemon.js";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { createTestAgentClients } from "../test-utils/fake-agent-client.js";
