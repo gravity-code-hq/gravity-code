@@ -34,6 +34,7 @@ interface JsonRpcNotification {
 }
 
 interface PendingRequest {
+  method: string;
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
   timer: NodeJS.Timeout;
@@ -219,6 +220,14 @@ export class CodexAppServerClient {
       this.handleUnexpectedTermination(err);
     });
 
+    const isInitializing = () =>
+      Array.from(this.pending.values()).some((request) => request.method === "initialize");
+    child.stdin.on("error", (error) => {
+      // During startup, exit owns the final stderr and exit reason. The initialize
+      // request's own timeout covers a child that closes stdin and stays alive.
+      if (!isInitializing()) this.terminateAfterStreamFailure(error);
+    });
+
     child.on("exit", (code, signal) => {
       const message =
         code === 0 && !signal
@@ -254,7 +263,7 @@ export class CodexAppServerClient {
         this.pending.delete(id);
         reject(new Error(`Codex app-server request timed out for ${method}`));
       }, timeoutMs);
-      this.pending.set(id, { resolve, reject, timer });
+      this.pending.set(id, { method, resolve, reject, timer });
     });
   }
 
@@ -302,9 +311,14 @@ export class CodexAppServerClient {
   private handleStreamLimit(failure: ProviderStreamLimitError): void {
     // A rejected response/notification cannot be replayed safely. Fail the session,
     // including live turns with no pending RPC, rather than dropping a stream unit.
+    this.terminateAfterStreamFailure(failure);
+  }
+
+  private terminateAfterStreamFailure(failure: Error): void {
+    if (this.disposed) return;
     this.handleUnexpectedTermination(failure);
     void this.dispose().catch((err) => {
-      this.logger.warn({ err }, "Failed to terminate oversized Codex stdout producer");
+      this.logger.warn({ err }, "Failed to terminate Codex app-server after stream failure");
     });
   }
 
