@@ -75,7 +75,7 @@ export class ManagedPluginSources {
       const checkoutRoot = path.join(stagingRoot, "checkout");
       await clone(remote, checkoutRoot);
       const resolution = await resolveRequestedRef(checkoutRoot, input.ref);
-      await checkout(checkoutRoot, resolution.commit);
+      await checkout({ checkoutRoot, commit: resolution.commit, remote });
       const directory = path.resolve(checkoutRoot, pluginPath);
       assertPluginPath(checkoutRoot, directory);
       const { id: defaultId, build } = await readPluginManifest(directory);
@@ -207,7 +207,7 @@ export class ManagedPluginSources {
       const resolvedCommit = await revParse(checkoutRoot, `${commit}^{commit}`);
       if (resolvedCommit !== commit)
         throw new Error(`Git source no longer contains commit ${commit}`);
-      await checkout(checkoutRoot, commit);
+      await checkout({ checkoutRoot, commit, remote: record.remote });
       const directory = path.resolve(checkoutRoot, record.pluginPath);
       assertPluginPath(checkoutRoot, directory);
       const { id: defaultId, build } = await readPluginManifest(directory);
@@ -278,7 +278,7 @@ function assertPluginPath(checkoutRoot: string, directory: string): void {
   }
 }
 
-async function clone(remote: string, checkoutRoot: string): Promise<void> {
+function gitRemote(remote: string) {
   const publicRemote = redactRemoteCredentials(remote);
   const cloneRemote = publicRemote === remote ? remote : "https://gravity.invalid/plugin.git";
   const envOverlay =
@@ -290,12 +290,23 @@ async function clone(remote: string, checkoutRoot: string): Promise<void> {
           GIT_CONFIG_KEY_0: `url.${remote}.insteadOf`,
           GIT_CONFIG_VALUE_0: cloneRemote,
         };
+  return { cloneRemote, envOverlay };
+}
+
+async function clone(remote: string, checkoutRoot: string): Promise<void> {
+  const { cloneRemote, envOverlay } = gitRemote(remote);
   try {
-    await runGitCommand(["clone", "--no-checkout", "--", cloneRemote, checkoutRoot], {
-      cwd: path.dirname(checkoutRoot),
-      envOverlay,
-      timeout: GIT_TIMEOUT_MS,
-    });
+    // A blobless clone keeps every commit and ref for revision lookups, and checkout fetches
+    // only the files of the chosen commit. A full clone of a plugin repository with large
+    // assets in its history can outlast GIT_TIMEOUT_MS on an ordinary connection.
+    await runGitCommand(
+      ["clone", "--no-checkout", "--filter=blob:none", "--", cloneRemote, checkoutRoot],
+      {
+        cwd: path.dirname(checkoutRoot),
+        envOverlay,
+        timeout: GIT_TIMEOUT_MS,
+      },
+    );
   } catch (error) {
     throw redactRemoteError(error, remote);
   }
@@ -321,17 +332,31 @@ function redactRemoteError(error: unknown, remote: string): Error {
   return new Error(message);
 }
 
-async function checkout(checkoutRoot: string, commit: string): Promise<void> {
-  await runGitCommand(["checkout", "--detach", commit], {
-    cwd: checkoutRoot,
-    envOverlay: GIT_ENV,
-    timeout: GIT_TIMEOUT_MS,
-  });
-  await runGitCommand(["submodule", "update", "--init", "--recursive"], {
-    cwd: checkoutRoot,
-    envOverlay: GIT_ENV,
-    timeout: GIT_TIMEOUT_MS,
-  });
+async function checkout({
+  checkoutRoot,
+  commit,
+  remote,
+}: {
+  checkoutRoot: string;
+  commit: string;
+  remote: string;
+}): Promise<void> {
+  // The blobless clone fetches file contents here, so checkout needs the remote's credentials.
+  const { envOverlay } = gitRemote(remote);
+  try {
+    await runGitCommand(["checkout", "--detach", commit], {
+      cwd: checkoutRoot,
+      envOverlay,
+      timeout: GIT_TIMEOUT_MS,
+    });
+    await runGitCommand(["submodule", "update", "--init", "--recursive"], {
+      cwd: checkoutRoot,
+      envOverlay,
+      timeout: GIT_TIMEOUT_MS,
+    });
+  } catch (error) {
+    throw redactRemoteError(error, remote);
+  }
 }
 
 async function resolveRequestedRef(
