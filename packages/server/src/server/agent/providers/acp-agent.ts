@@ -1,3 +1,7 @@
+import {
+  createBoundedNdJsonStream,
+  type ProviderStreamLimitError,
+} from "@gravity/protocol/provider-line-reader";
 import { type ChildProcess, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -163,7 +167,13 @@ function rejectOnProcessFailure(child: ChildProcess, stderrChunks: string[]): Pr
   });
 }
 
-function describeACPDisconnect(child: ChildProcess | null): string {
+function describeACPDisconnect(
+  child: ChildProcess | null,
+  streamFailure: ProviderStreamLimitError | null = null,
+): string {
+  if (streamFailure) {
+    return streamFailure.message;
+  }
   if (child?.signalCode) {
     return `ACP agent disconnected (signal ${child.signalCode})`;
   }
@@ -367,68 +377,39 @@ function normalizeACPIncomingMessage(message: AnyMessage): AnyMessage {
 export function createLoggedNdJsonStream(
   output: NodeWritableStream,
   input: NodeReadableStream,
-  options: { logger: Logger; provider: string },
+  options: {
+    logger: Logger;
+    provider: string;
+    closeOnStreamLimit?: boolean;
+    onStreamLimit?: (error: ProviderStreamLimitError) => void;
+  },
 ): ACPStream {
-  const textEncoder = new TextEncoder();
-  const textDecoder = new TextDecoder();
-
-  const readable = new ReadableStream<AnyMessage>({
-    async start(controller) {
-      let content = "";
-      const reader = input.getReader();
-      try {
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) {
-            break;
-          }
-          if (!value) {
-            continue;
-          }
-
-          content += textDecoder.decode(value, { stream: true });
-          const lines = content.split("\n");
-          content = lines.pop() || "";
-
-          for (const line of lines) {
-            const trimmedLine = line.trim();
-            if (!trimmedLine) {
-              continue;
-            }
-
-            try {
-              const message: AnyMessage = JSON.parse(trimmedLine);
-              controller.enqueue(normalizeACPIncomingMessage(message));
-            } catch (error) {
-              options.logger.warn(
-                {
-                  err: summarizeMalformedACPStdoutError(error),
-                  provider: options.provider,
-                },
-                "ACP agent emitted non-JSON stdout; ignoring line",
-              );
-            }
-          }
-        }
-      } finally {
-        reader.releaseLock();
-        controller.close();
-      }
+  return createBoundedNdJsonStream<AnyMessage>(output, input, {
+    closeOnStreamLimit: options.closeOnStreamLimit,
+    onStreamLimit: options.onStreamLimit,
+    onInvalidJson: ({ error }) => {
+      options.logger.warn(
+        {
+          err: summarizeMalformedACPStdoutError(error),
+          provider: options.provider,
+        },
+        "ACP agent emitted non-JSON stdout; ignoring line",
+      );
     },
-  });
-
-  const writable = new WritableStream<AnyMessage>({
-    async write(message) {
-      const writer = output.getWriter();
-      try {
-        await writer.write(textEncoder.encode(`${JSON.stringify(message)}\n`));
-      } finally {
-        writer.releaseLock();
+    onParsedMessage: ({ message }) => {
+      if (typeof message !== "object" || message === null || Array.isArray(message)) {
+        options.logger.warn(
+          {
+            err: summarizeMalformedACPStdoutError(new TypeError("Expected JSON object message")),
+            provider: options.provider,
+          },
+          "ACP agent emitted non-JSON stdout; ignoring line",
+        );
+        return undefined;
       }
+      return normalizeACPIncomingMessage(message as AnyMessage);
     },
-  });
-
-  return { readable, writable };
+  }) as ACPStream;
 }
 
 // Lets a provider that publishes its slash commands through a vendor-specific
@@ -1596,10 +1577,23 @@ export class ACPAgentClient implements AgentClient {
       });
     });
 
+    let rejectStreamFailure!: (error: ProviderStreamLimitError) => void;
+    const streamFailurePromise = new Promise<never>((_resolve, reject) => {
+      rejectStreamFailure = reject;
+    });
+    streamFailurePromise.catch(() => undefined);
     const stream = createLoggedNdJsonStream(
       Writable.toWeb(child.stdin),
       Readable.toWeb(child.stdout),
-      { logger: this.logger, provider: this.provider },
+      {
+        logger: this.logger,
+        provider: this.provider,
+        closeOnStreamLimit: true,
+        onStreamLimit: (error) => {
+          rejectStreamFailure(error);
+          void this.terminateTransportChildQuietly(child, detached);
+        },
+      },
     );
     const connection = new ClientSideConnection(() => client, stream);
 
@@ -1609,8 +1603,19 @@ export class ACPAgentClient implements AgentClient {
       connection,
       stderrChunks,
       spawnReady: spawnReadyPromise,
-      processError: processErrorPromise,
+      processError: Promise.race([processErrorPromise, streamFailurePromise]),
     };
+  }
+
+  private async terminateTransportChildQuietly(
+    child: ChildProcessWithoutNullStreams,
+    ownsProcessGroup: boolean,
+  ): Promise<void> {
+    try {
+      await terminateChildProcess({ child, ownsProcessGroup }, 2_000, this.terminateProcess);
+    } catch {
+      // Best-effort cleanup after stream limit rejection.
+    }
   }
 
   protected async initializeTransport(
@@ -1920,6 +1925,8 @@ export class ACPAgentSession implements AgentSession, ACPClient {
   private activeForegroundTurnId: string | null = null;
   private fallbackAssistantMessageId: string | null = null;
   private closed = false;
+  private streamFailure: ProviderStreamLimitError | null = null;
+  private streamFailurePromise: Promise<never> | null = null;
   private historyPending = false;
   private replayingHistory = false;
   private bootstrapThreadEventPending = false;
@@ -2084,6 +2091,9 @@ export class ACPAgentSession implements AgentSession, ACPClient {
       throw new Error(`${this.provider} session is not initialized`);
     }
     if (this.connection.signal.aborted) {
+      if (this.streamFailure) {
+        throw this.streamFailure;
+      }
       const disconnect = describeACPDisconnect(this.child);
       // The caller reopens a resumable session from persistence, on a new process.
       if (this.canResumeSession()) {
@@ -2148,7 +2158,7 @@ export class ACPAgentSession implements AgentSession, ACPClient {
       return;
     }
     this.synthesizeCanceledToolCalls();
-    const error = describeACPDisconnect(child);
+    const error = describeACPDisconnect(child, this.streamFailure);
     this.finishTurn({
       type: "turn_failed",
       provider: this.provider,
@@ -3049,17 +3059,35 @@ export class ACPAgentSession implements AgentSession, ACPClient {
         this.finishTurn({
           type: "turn_failed",
           provider: this.provider,
-          error: `ACP agent exited unexpectedly (${code ?? "null"}${signal ? `, ${signal}` : ""})`,
+          error:
+            this.streamFailure?.message ??
+            `ACP agent exited unexpectedly (${code ?? "null"}${signal ? `, ${signal}` : ""})`,
           diagnostic: stderrChunks.join("").trim() || undefined,
           turnId: this.activeForegroundTurnId,
         });
       }
     });
 
+    this.streamFailure = null;
+    let rejectStreamFailure!: (error: ProviderStreamLimitError) => void;
+    const streamFailurePromise = new Promise<never>((_resolve, reject) => {
+      rejectStreamFailure = reject;
+    });
+    streamFailurePromise.catch(() => undefined);
+    this.streamFailurePromise = streamFailurePromise;
     const stream = createLoggedNdJsonStream(
       Writable.toWeb(child.stdin),
       Readable.toWeb(child.stdout),
-      { logger: this.logger, provider: this.provider },
+      {
+        logger: this.logger,
+        provider: this.provider,
+        closeOnStreamLimit: true,
+        onStreamLimit: (error) => {
+          this.streamFailure ??= error;
+          rejectStreamFailure(error);
+          void this.terminateSessionChildQuietly(child);
+        },
+      },
     );
     const connection = new ClientSideConnection(() => this, stream);
     // Take ownership before initialize so the outer initialization guard can
@@ -3083,9 +3111,24 @@ export class ACPAgentSession implements AgentSession, ACPClient {
     return { child, connection, initialize };
   }
 
-  private async runACPRequest<T>(request: () => Promise<T>): Promise<T> {
+  private async terminateSessionChildQuietly(child: ChildProcessWithoutNullStreams): Promise<void> {
     try {
-      return await request();
+      await this.terminateProcess(child, { gracefulTimeoutMs: 2_000, forceTimeoutMs: 2_000 });
+    } catch {
+      // Best-effort cleanup after stream limit rejection.
+    }
+  }
+
+  private async runACPRequest<T>(request: () => Promise<T>): Promise<T> {
+    if (this.streamFailure) {
+      throw this.streamFailure;
+    }
+    const streamFailurePromise = this.streamFailurePromise;
+    try {
+      if (!streamFailurePromise) {
+        return await request();
+      }
+      return await Promise.race([request(), streamFailurePromise]);
     } catch (error) {
       throw toACPRequestError(error);
     }
