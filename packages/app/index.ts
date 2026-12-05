@@ -18,5 +18,8 @@ import "@expo/metro-runtime";
 import "expo-router/build/fast-refresh";
 import { renderRootComponent } from "expo-router/build/renderRootComponent";
 import { RootApp } from "./src/root-app";
+import { hydrateLastWorkspaceSelection } from "./src/stores/navigation-active-workspace-store";
 
+// Startup routing waits for the remembered workspace; start reading it before the first render.
+void hydrateLastWorkspaceSelection();
 renderRootComponent(RootApp);
