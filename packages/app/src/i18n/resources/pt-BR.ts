@@ -2225,6 +2225,9 @@ export const ptBR: TranslationResources = {
     archiveFinishedRetry: "Tentar novamente ({{failed}}/{{total}})",
   },
   panels: {
+    renderError: {
+      title: "Não foi possível exibir este painel",
+    },
     draft: {
       newAgent: "Novo Agente",
       creatingAgent: "Criando agente",
