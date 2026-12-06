@@ -2,11 +2,19 @@ import { Text, View } from "react-native";
 import { useMemo } from "react";
 import invariant from "tiny-invariant";
 import { useTranslation } from "react-i18next";
-import { FilePane } from "@/file-pane/pane";
+import { createLazyPanel } from "@/panels/lazy-panel";
+import { PanelLoading } from "@/panels/panel-loading";
 import { usePaneContext } from "@/panels/pane-context";
 import { definePanel } from "@/panels/panel-registry";
 import { useWorkspaceDirectory } from "@/stores/session-store-hooks";
 import { createMaterialFileIcon } from "@/components/material-file-icon";
+
+// The pane pulls in CodeMirror, so it loads the first time a file tab renders instead of
+// shipping in the entry bundle.
+const FilePane = createLazyPanel(
+  async () => (await import("@/file-pane/pane")).FilePane,
+  <PanelLoading testID="file-panel-loading" />,
+);
 
 const CENTERED_PADDED_STYLE = {
   flex: 1,

@@ -6,14 +6,22 @@ import { Text, View } from "react-native";
 import invariant from "tiny-invariant";
 import type { ListTerminalsResponse } from "@gravity/protocol/messages";
 import { deriveTerminalActivityStatusBucket } from "@gravity/protocol/terminal-activity";
-import { TerminalPane } from "@/components/terminal-pane";
 import { usePaneContext, usePaneFocus } from "@/panels/pane-context";
+import { createLazyPanel } from "@/panels/lazy-panel";
+import { PanelLoading } from "@/panels/panel-loading";
 import { definePanel, type PanelDescriptor } from "@/panels/panel-registry";
 import { queryClient } from "@/data/query-client";
 import { buildTerminalsQueryKey } from "@/screens/workspace/terminals/state";
 import { usePanelStore } from "@/stores/panel-store";
 import { useSessionStore } from "@/stores/session-store";
 import { useWorkspaceDirectory, useWorkspaceFields } from "@/stores/session-store-hooks";
+
+// The pane pulls in xterm, so it loads the first time a terminal tab renders instead of
+// shipping in the entry bundle.
+const TerminalPane = createLazyPanel(
+  async () => (await import("@/components/terminal-pane")).TerminalPane,
+  <PanelLoading testID="terminal-panel-loading" />,
+);
 
 type ListTerminalsPayload = ListTerminalsResponse["payload"];
 
