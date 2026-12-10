@@ -39,6 +39,7 @@ export function createManagedObservation(input: {
 
 class Observation implements ManagedObservation, ObservationHost {
   readonly root: string;
+  readonly precision: "exact" | "changes";
   readonly metrics: ObserverMetrics;
   private ignoredRoots: string[];
   private status: "open" | "failed" | "closed" = "open";
@@ -59,6 +60,7 @@ class Observation implements ManagedObservation, ObservationHost {
     },
   ) {
     this.root = input.root;
+    this.precision = input.options.precision ?? "exact";
     this.metrics = input.metrics;
     this.ignoredRoots = input.paths.normalizeIgnoredRoots(input.root, input.options.ignore ?? []);
     this.backend = input.createBackend(this);
