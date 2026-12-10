@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { withUnistyles } from "react-native-unistyles";
 import { Archive, Circle, CircleCheck, Copy, Pin, PinOff, Plus, Tag } from "lucide-react-native";
 import { getForgePresentation, normalizeForge } from "@/git/forge";
+import { useHasFinePointer } from "@/hooks/use-fine-pointer";
 import type { SidebarWorkspaceEntry } from "@/hooks/use-sidebar-workspaces-list";
 import type { Theme } from "@/styles/theme";
 import type { ShortcutKey } from "@/utils/format-shortcut";
@@ -349,53 +350,62 @@ export function SidebarWorkspaceContextMenu({
       ? t(workspaceServiceLabelKey(serviceSummary), { name: serviceSummary.name })
       : null,
   });
-  const workspaceTarget = useMemo<WorkspaceLabelTarget>(
-    () => ({
-      serverId: workspace.serverId,
-      workspaceId: workspace.workspaceId,
-      labels: workspace.labels ?? [],
-    }),
-    [workspace],
+  const finePointer = useHasFinePointer();
+  const workspaceTarget = useMemo<WorkspaceLabelTarget | null>(
+    () =>
+      finePointer
+        ? {
+            serverId: workspace.serverId,
+            workspaceId: workspace.workspaceId,
+            labels: workspace.labels ?? [],
+          }
+        : null,
+    [finePointer, workspace],
   );
   const pages = useWorkspaceLabelMenuPages(workspaceTarget);
 
   return (
-    <ContextMenu open={contextMenuOpen} onOpenChange={onContextMenuOpenChange}>
+    <ContextMenu
+      open={contextMenuOpen}
+      onOpenChange={onContextMenuOpenChange}
+      enabledOnMobile={false}
+    >
       <ContextMenuTrigger
         {...triggerProps}
-        enabledOnMobile={false}
         accessibilityLabel={accessibilityLabel ?? rowAccessibilityLabel}
         highlightStyle={highlightStyle}
       >
         {children}
       </ContextMenuTrigger>
-      <ContextMenuContent
-        align="start"
-        width={260}
-        testID={`sidebar-workspace-context-menu-${workspaceKey}`}
-        pages={pages}
-      >
-        <SidebarWorkspaceMenuItems
-          surface="context"
-          workspaceKey={workspaceKey}
-          serverId={workspaceTarget.serverId}
-          workspaceId={workspaceTarget.workspaceId}
-          workspaceLabels={workspaceTarget.labels}
-          onNewAgent={onNewAgent}
-          onCopyPath={onCopyPath}
-          onCopyBranchName={onCopyBranchName}
-          onMarkAsRead={onMarkAsRead}
-          onMarkAsUnread={onMarkAsUnread}
-          onArchive={onArchive}
-          archiveLabel={archiveLabel}
-          archiveStatus={archiveStatus}
-          archivePendingLabel={archivePendingLabel}
-          archiveShortcutKeys={archiveShortcutKeys}
-          isPinned={isPinned}
-          onTogglePin={onTogglePin}
-          openInFileManagerPath={openInFileManagerPath}
-        />
-      </ContextMenuContent>
+      {finePointer ? (
+        <ContextMenuContent
+          align="start"
+          width={260}
+          testID={`sidebar-workspace-context-menu-${workspaceKey}`}
+          pages={pages}
+        >
+          <SidebarWorkspaceMenuItems
+            surface="context"
+            workspaceKey={workspaceKey}
+            serverId={workspace.serverId}
+            workspaceId={workspace.workspaceId}
+            workspaceLabels={workspace.labels ?? []}
+            onNewAgent={onNewAgent}
+            onCopyPath={onCopyPath}
+            onCopyBranchName={onCopyBranchName}
+            onMarkAsRead={onMarkAsRead}
+            onMarkAsUnread={onMarkAsUnread}
+            onArchive={onArchive}
+            archiveLabel={archiveLabel}
+            archiveStatus={archiveStatus}
+            archivePendingLabel={archivePendingLabel}
+            archiveShortcutKeys={archiveShortcutKeys}
+            isPinned={isPinned}
+            onTogglePin={onTogglePin}
+            openInFileManagerPath={openInFileManagerPath}
+          />
+        </ContextMenuContent>
+      ) : null}
     </ContextMenu>
   );
 }

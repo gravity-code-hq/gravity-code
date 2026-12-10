@@ -5,6 +5,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   type ComponentProps,
   type ReactElement,
   type ReactNode,
@@ -125,9 +126,27 @@ export interface MenuSurfaceProps {
  * popover (plus one flyout per open submenu) or a bottom sheet showing one page at a time.
  */
 export function MenuSurface(props: MenuSurfaceProps): ReactElement | null {
-  const { presentation } = useMenuContext("MenuSurface");
-  if (presentation === "sheet") {
-    return <MenuSheetSurface {...props} />;
+  const { presentation, open } = useMenuContext("MenuSurface");
+  const isSheet = presentation === "sheet";
+  // A closed sheet menu mounts nothing. It stays mounted through its close animation and
+  // unmounts when the sheet reports its dismissal.
+  const [sheetMounted, setSheetMounted] = useState(isSheet && open);
+
+  if (isSheet && open && !sheetMounted) {
+    setSheetMounted(true);
+  }
+  if (!isSheet && sheetMounted) {
+    setSheetMounted(false);
+  }
+
+  const handleSheetDismissed = useCallback(() => {
+    setSheetMounted(false);
+  }, []);
+
+  if (isSheet) {
+    return sheetMounted || open ? (
+      <MenuSheetSurface {...props} onDismiss={handleSheetDismissed} />
+    ) : null;
   }
   return <MenuPopoverSurface {...props} />;
 }
@@ -349,7 +368,8 @@ function MenuSheetSurface({
   sheetTitle,
   testID,
   keyboardFocusScope,
-}: MenuSurfaceProps): ReactElement | null {
+  onDismiss,
+}: MenuSurfaceProps & { onDismiss: () => void }): ReactElement | null {
   const menu = useMenuContext("MenuSurface");
   const { value: surfaceValue } = useSubAnchors();
   const safeAreaInsets = useSafeAreaInsets();
@@ -374,6 +394,10 @@ function MenuSheetSurface({
     isEnabled: true,
     onClose: handleClose,
   });
+  const handleDismiss = useCallback(() => {
+    handleSheetDismiss();
+    onDismiss();
+  }, [handleSheetDismiss, onDismiss]);
 
   const renderBackdrop = useCallback(
     (backdropProps: ComponentProps<typeof BottomSheetBackdrop>) => (
@@ -411,7 +435,7 @@ function MenuSheetSurface({
       // as the page it replaced, and a fixed sheet would either clip it or leave dead space.
       enableDynamicSizing
       onChange={handleSheetChange}
-      onDismiss={handleSheetDismiss}
+      onDismiss={handleDismiss}
       backdropComponent={renderBackdrop}
       enablePanDownToClose
       // `interactive` rather than `extend`, which is what every other sheet in the app uses.
