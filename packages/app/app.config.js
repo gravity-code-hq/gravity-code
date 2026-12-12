@@ -6,6 +6,7 @@ const withAndroidIgnoreBoldText = require("./plugins/with-android-ignore-bold-te
 const withAndroidProfileable = require("./plugins/with-android-profileable");
 const withFdroidAutolinking = require("./plugins/with-fdroid-autolinking");
 const withPasteInput = require("./plugins/with-paste-input");
+const withAndroidSavedState = require("./modules/gravity-saved-state/app.plugin");
 const { getNativeReleaseVersion } = require("./native-release-version");
 const appVariant = process.env.APP_VARIANT ?? "production";
 const isFdroidBuild = process.env.GRAVITY_FDROID_BUILD === "1";
@@ -142,6 +143,7 @@ export default {
     plugins: [
       "expo-router",
       withPasteInput,
+      withAndroidSavedState,
       withAndroidIgnoreBoldText,
       [withAndroidAsyncStorageSize, 64],
       ...buildProfile.cameraPlugins,
