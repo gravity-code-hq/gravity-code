@@ -42,6 +42,12 @@ const patchedPackages = [
     nodeModulesPath: "node_modules/@mattermost/react-native-paste-input",
     patchPrefix: "@mattermost+react-native-paste-input+",
   },
+  // Pressable's nested hover listeners capture pointerenter.relatedTarget, which can
+  // retain an evicted workspace. Remove once useHover releases both listeners on leave.
+  {
+    nodeModulesPath: "node_modules/react-native-web",
+    patchPrefix: "react-native-web+",
+  },
   // Backport of https://github.com/mermaid-js/mermaid/pull/8459 (lexer half): a flowchart label
   // with an "@" parses. The patch header has the details. Remove when the app uses mermaid 12.
   {
