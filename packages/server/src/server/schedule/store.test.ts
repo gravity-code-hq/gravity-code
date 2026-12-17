@@ -279,12 +279,9 @@ describe("ScheduleStore", () => {
   });
 
   test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
-    "leaves memory unchanged and skips onChange when disk persistence fails",
+    "leaves memory unchanged when disk persistence fails",
     async () => {
-      const changes: Array<{ id: string; change: "write" | "delete" }> = [];
-      const observedStore = new ScheduleStore(tempDir, createTestLogger(), (schedule, change) => {
-        changes.push({ id: schedule.id, change });
-      });
+      const observedStore = new ScheduleStore(tempDir, createTestLogger());
       const created = await observedStore.create({
         name: "Original",
         prompt: "Original prompt",
@@ -300,7 +297,6 @@ describe("ScheduleStore", () => {
         maxRuns: null,
         runs: [],
       });
-      changes.length = 0;
 
       await chmod(tempDir, 0o555);
       try {
@@ -333,7 +329,6 @@ describe("ScheduleStore", () => {
 
         await expect(observedStore.delete(created.id)).rejects.toThrow();
 
-        expect(changes).toEqual([]);
         expect(await observedStore.list()).toEqual([created]);
         expect(await observedStore.listActive()).toEqual([created]);
         expect(await observedStore.get(created.id)).toEqual(created);
@@ -347,10 +342,7 @@ describe("ScheduleStore", () => {
   );
 
   test("leaves memory unchanged when update or delete fails on the target path", async () => {
-    const changes: Array<{ id: string; change: "write" | "delete" }> = [];
-    const observedStore = new ScheduleStore(tempDir, createTestLogger(), (schedule, change) => {
-      changes.push({ id: schedule.id, change });
-    });
+    const observedStore = new ScheduleStore(tempDir, createTestLogger());
     const created = await observedStore.create({
       name: "Original",
       prompt: "Original prompt",
@@ -366,7 +358,6 @@ describe("ScheduleStore", () => {
       maxRuns: null,
       runs: [],
     });
-    changes.length = 0;
 
     // Replacing the schedule file with a non-empty directory makes atomic rename and non-recursive rm fail on all platforms.
     const schedulePath = join(tempDir, `${created.id}.json`);
@@ -385,19 +376,13 @@ describe("ScheduleStore", () => {
 
     await expect(observedStore.delete(created.id)).rejects.toThrow();
 
-    expect(changes).toEqual([]);
     expect(await observedStore.list()).toEqual([created]);
     expect(await observedStore.listActive()).toEqual([created]);
     expect(await observedStore.get(created.id)).toEqual(created);
   });
 
-  test("returns defensive clones across list, listActive, get, create, update, and onChange", async () => {
-    const observed: StoredSchedule[] = [];
-    const observedStore = new ScheduleStore(tempDir, createTestLogger(), (schedule) => {
-      schedule.name = "mutated-by-observer";
-      schedule.runs.push({ id: "observer-run" } as never);
-      observed.push(schedule);
-    });
+  test("returns defensive clones across list, listActive, get, create and update", async () => {
+    const observedStore = new ScheduleStore(tempDir, createTestLogger());
     const created = await observedStore.create({
       name: "Morning summary",
       prompt: "Summarize new commits",
@@ -454,7 +439,6 @@ describe("ScheduleStore", () => {
     upserted.runs.push({ id: "upsert-run" } as never);
 
     expect(expectedUpdated.prompt).toBe("Updated prompt");
-    expect(observed).toHaveLength(3);
     expect(await observedStore.list()).toEqual([expectedUpserted]);
     expect(await observedStore.listActive()).toEqual([expectedUpserted]);
     expect(await observedStore.get(expected.id)).toEqual(expectedUpserted);
