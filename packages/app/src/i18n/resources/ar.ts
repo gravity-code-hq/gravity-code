@@ -222,6 +222,7 @@ export const ar: TranslationResources = {
     errors: {
       removePluginCommandAttachments: "أزل المرفقات لتشغيل الأمر /{{command}}.",
       failedToSend: "فشل في إرسال الرسالة",
+      sendConnectionLost: "انقطع الاتصال. لم يتمكن Gravity من تأكيد إرسال رسالتك.",
       failedToCreateAgent: "فشل في إنشاء الوكيل",
       noHostSelected: "لم يتم تحديد مضيف",
       initialPromptRequired: "مطلوب موجه الأولي",

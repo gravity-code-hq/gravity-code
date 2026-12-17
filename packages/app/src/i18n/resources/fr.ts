@@ -228,6 +228,8 @@ export const fr: TranslationResources = {
     errors: {
       removePluginCommandAttachments: "Retirez les pièces jointes pour exécuter /{{command}}.",
       failedToSend: "Échec de l'envoi du message",
+      sendConnectionLost:
+        "La connexion a été interrompue. Gravity n’a pas pu confirmer l’envoi de votre message.",
       failedToCreateAgent: "Échec de la création de l'agent",
       noHostSelected: "Aucun hôte sélectionné",
       initialPromptRequired: "Une invite initiale est requise",

@@ -1,3 +1,5 @@
+import { DaemonConnectionError } from "@gravity/client/internal/daemon-client";
+
 import { i18n } from "@/i18n/i18next";
 
 export type AgentInputSubmitResult = "noop" | "queued" | "submitted" | "failed";
@@ -74,12 +76,17 @@ export async function submitAgentInput<TAttachment>(
       input.setUserInput(trimmedMessage);
       input.setAttachments(attachments);
     }
-    input.setSendError(
-      error instanceof Error
-        ? error.message
-        : (input.failedToSendMessage ?? i18n.t("composer.errors.failedToSend")),
-    );
+    input.setSendError(describeSendError(error, input.failedToSendMessage));
     input.setIsProcessing(false);
     return "failed";
   }
+}
+
+function describeSendError(error: unknown, fallback?: string): string {
+  if (error instanceof DaemonConnectionError && error.code === "DAEMON_CONNECTION_LOST") {
+    return i18n.t("composer.errors.sendConnectionLost");
+  }
+  return error instanceof Error
+    ? error.message
+    : (fallback ?? i18n.t("composer.errors.failedToSend"));
 }
