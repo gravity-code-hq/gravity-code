@@ -3175,7 +3175,8 @@ export class ACPAgentSession implements AgentSession, ACPClient {
     }
     const configuredModelId = this.config.model;
     let switchedModel = false;
-    if (configuredModelId && configuredModelId !== this.currentModel) {
+    const previousModel = this.currentModel;
+    if (configuredModelId && configuredModelId !== previousModel) {
       const selection = resolveACPModelSelection({
         modelId: configuredModelId,
         availableModels: this.availableModels,
@@ -3194,7 +3195,7 @@ export class ACPAgentSession implements AgentSession, ACPClient {
         );
       }
     }
-    await this.applyConfiguredThinkingOption();
+    await this.applyConfiguredThinkingOption(this.currentModel !== previousModel);
     const configuredFeatureValues = this.config.featureValues ?? {};
     for (const featureOption of this.configFeatureOptions) {
       if (!Object.prototype.hasOwnProperty.call(configuredFeatureValues, featureOption.id)) {
@@ -3214,7 +3215,7 @@ export class ACPAgentSession implements AgentSession, ACPClient {
     }
   }
 
-  private async applyConfiguredThinkingOption(): Promise<void> {
+  private async applyConfiguredThinkingOption(modelChanged: boolean): Promise<void> {
     if (this.initialHandle) {
       // Restoring the saved model or mode can also change the current thinking level.
       this.thinkingOptionId =
@@ -3222,6 +3223,20 @@ export class ACPAgentSession implements AgentSession, ACPClient {
     }
 
     const requested = this.config.thinkingOptionId;
+    const switchedAtStartup = modelChanged && !this.initialHandle;
+    const usesConfigOptions = !this.thinkingOptionWriter;
+    if (switchedAtStartup && usesConfigOptions) {
+      this.thinkingOptionId = deriveCurrentConfigValue(this.configOptions, "thought_level");
+      if (requested) {
+        const option = findSelectConfigOption({
+          configOptions: this.configOptions,
+          category: "thought_level",
+        });
+        if (!findSelectConfigChoice({ option, value: requested })) {
+          return;
+        }
+      }
+    }
     if (!requested || requested === this.thinkingOptionId) {
       return;
     }
