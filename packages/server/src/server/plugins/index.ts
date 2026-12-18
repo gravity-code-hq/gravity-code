@@ -327,7 +327,11 @@ export class PluginService {
     this.errors.delete(pluginId);
     return this.enqueue(async () => {
       const current = this.requireSource(pluginId);
-      if (current.enabled !== false && this.configStore.get().pluginsEnabled === true) {
+      if (
+        current.enabled !== false &&
+        this.configStore.get().pluginsEnabled === true &&
+        !this.isPluginRunning(pluginId)
+      ) {
         await this.startExplicit(pluginId, current.path);
       }
       this.notify(pluginId);
@@ -401,7 +405,13 @@ export class PluginService {
 
   private async startConfigured(pluginId: string, publishTurn?: Promise<unknown>): Promise<void> {
     const source = this.configStore.get().plugins?.[pluginId];
-    if (!source || source.enabled === false || !this.canPublish(pluginId)) return;
+    if (
+      !source ||
+      source.enabled === false ||
+      !this.canPublish(pluginId) ||
+      this.isPluginRunning(pluginId)
+    )
+      return;
     this.errors.delete(pluginId);
     try {
       await this.startPlugin(pluginId, source.path, publishTurn);
@@ -656,6 +666,10 @@ export class PluginService {
 
   private notify(pluginId: string): void {
     for (const listener of this.listeners) listener(pluginId);
+  }
+
+  private isPluginRunning(pluginId: string): boolean {
+    return this.runtime.catalog().some((plugin) => plugin.id === pluginId);
   }
 }
 
