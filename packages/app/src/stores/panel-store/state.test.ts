@@ -12,6 +12,7 @@ import {
   selectIsAgentListOpen,
   selectIsCompactFileExplorerOpen,
   setMobilePanelTarget,
+  updatePanelPathCatalog,
   type PanelCoreState,
 } from "./state";
 
@@ -95,6 +96,15 @@ describe("panel-store explorer tab resolution", () => {
       }),
     ).toBe("files");
   });
+});
+
+it("skips repeated workspace paths while saving real changes", () => {
+  const workspaceKey = "repeat-host:repeat-path-fixture";
+  const saved = updatePanelPathCatalog({}, workspaceKey, [".", "src"]);
+  expect(saved).toEqual({ [workspaceKey]: [".", "src"] });
+  expect(updatePanelPathCatalog(saved!, workspaceKey, [".", "src"])).toBeUndefined();
+  expect(updatePanelPathCatalog(saved!, workspaceKey, saved![workspaceKey])).toBeUndefined();
+  expect(updatePanelPathCatalog(saved!, workspaceKey, ["."])).toEqual({ [workspaceKey]: ["."] });
 });
 
 describe("panel-store migration", () => {
