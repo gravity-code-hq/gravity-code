@@ -52,10 +52,7 @@ function installFakeDesktopHost() {
 
 const mountedViews: Array<{ unmount: () => void }> = [];
 
-function mountNewTabRequestsHook(input: {
-  browserId: string;
-  openUrl?: (url: string, request: BrowserNewTabRequest) => void;
-}) {
+function mountNewTabRequestsHook(input: { browserId: string; openUrl?: (url: string) => void }) {
   const view = renderHook(() =>
     useDesktopBrowserNewTabRequests({
       enabled: true,
@@ -150,10 +147,7 @@ describe("browser new-tab requests", () => {
     host.emit({ sourceBrowserId: "browser-from-other-workspace", url: "https://example.com/x" });
 
     expect(openOwn).toHaveBeenCalledTimes(1);
-    expect(openOwn).toHaveBeenCalledWith("https://example.com/target", {
-      sourceBrowserId: "browser-1",
-      url: "https://example.com/target",
-    });
+    expect(openOwn).toHaveBeenCalledWith("https://example.com/target");
     expect(openOther).not.toHaveBeenCalled();
   });
 

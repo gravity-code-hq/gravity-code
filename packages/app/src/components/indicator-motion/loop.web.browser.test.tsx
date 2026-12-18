@@ -1,7 +1,7 @@
-import { act } from "react";
+import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { View } from "react-native";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { STATUS_RING_PERIOD_MS, STATUS_RING_STEPS } from "@/components/status-ring/geometry";
 import { type IndicatorLoop, useIndicatorLoop } from "./loop.web";
 import { INDICATOR_STEP_MS } from "./steps";
@@ -39,10 +39,16 @@ function Indicators() {
 
 let root: Root | null = null;
 
+beforeEach(() => {
+  vi.stubGlobal("React", React);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+});
+
 afterEach(() => {
   act(() => root?.unmount());
   root = null;
   document.body.innerHTML = "";
+  vi.unstubAllGlobals();
 });
 
 function mountIndicators(): { ring: Animation; shimmer: Animation } {

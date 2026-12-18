@@ -10,7 +10,7 @@ function fastestRoundMs(name: string, input: unknown, output: unknown): number {
   for (let round = 0; round < ROUNDS; round++) {
     const start = performance.now();
     for (let call = 0; call < CALLS_PER_ROUND; call++) {
-      deriveClaudeToolDetail({ name, input, output, toolUseResult: undefined });
+      deriveClaudeToolDetail(name, input, output);
     }
     fastest = Math.min(fastest, performance.now() - start);
   }
@@ -19,14 +19,11 @@ function fastestRoundMs(name: string, input: unknown, output: unknown): number {
 
 describe("deriveClaudeToolDetail", () => {
   test("falls back to an unknown detail for a tool no branch handles", () => {
-    expect(
-      deriveClaudeToolDetail({
-        name: "mcp__docs__search",
-        input: { query: "zod" },
-        output: { hits: 3 },
-        toolUseResult: undefined,
-      }),
-    ).toEqual({ type: "unknown", input: { query: "zod" }, output: { hits: 3 } });
+    expect(deriveClaudeToolDetail("mcp__docs__search", { query: "zod" }, { hits: 3 })).toEqual({
+      type: "unknown",
+      input: { query: "zod" },
+      output: { hits: 3 },
+    });
   });
 
   // Reloading a long session derives a detail for every tool call in the transcript. A tool no

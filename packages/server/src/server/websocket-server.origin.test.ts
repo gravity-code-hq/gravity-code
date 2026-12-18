@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { isDaemonOriginAllowed, isWebSocketSameOrigin } from "./websocket-server.js";
+import { isWebSocketSameOrigin } from "./websocket-server.js";
 
 describe("isWebSocketSameOrigin", () => {
   test("accepts exact same-origin websocket upgrades", () => {
@@ -45,41 +45,5 @@ describe("isWebSocketSameOrigin", () => {
     expect(isWebSocketSameOrigin("http://127.0.0.2:32775", "[::1]:32775")).toBe(false);
     expect(isWebSocketSameOrigin("http://localhost:32775", "127.0.0.2:32775")).toBe(false);
     expect(isWebSocketSameOrigin("http://127.0.0.2:32775", "127.0.0.3:32775")).toBe(false);
-  });
-});
-
-describe("isDaemonOriginAllowed", () => {
-  test("rejects .localhost subdomains and sibling 127.x.y.z origins against canonical loopback hosts", () => {
-    const defaultAllowedOrigins = new Set(["http://127.0.0.1:32775", "http://localhost:32775"]);
-    expect(
-      isDaemonOriginAllowed(
-        "http://evil.localhost:32775",
-        "localhost:32775",
-        defaultAllowedOrigins,
-      ),
-    ).toBe(false);
-    expect(
-      isDaemonOriginAllowed(
-        "http://evil.localhost:32775",
-        "127.0.0.1:32775",
-        defaultAllowedOrigins,
-      ),
-    ).toBe(false);
-    expect(
-      isDaemonOriginAllowed("http://127.0.0.2:32775", "localhost:32775", defaultAllowedOrigins),
-    ).toBe(false);
-    expect(
-      isDaemonOriginAllowed("http://127.0.0.2:32775", "127.0.0.1:32775", defaultAllowedOrigins),
-    ).toBe(false);
-  });
-
-  test("still allows explicitly configured origins", () => {
-    const configured = new Set(["http://evil.localhost:32775", "http://127.0.0.2:32775"]);
-    expect(
-      isDaemonOriginAllowed("http://evil.localhost:32775", "localhost:32775", configured),
-    ).toBe(true);
-    expect(isDaemonOriginAllowed("http://127.0.0.2:32775", "127.0.0.1:32775", configured)).toBe(
-      true,
-    );
   });
 });

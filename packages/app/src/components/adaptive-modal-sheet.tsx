@@ -564,8 +564,9 @@ function AdaptiveModalSheetPresentation({
   });
   const [shouldRenderWeb, setShouldRenderWeb] = useState(visible);
   const [isWebClosing, setIsWebClosing] = useState(false);
-  const wasDesktopWebRef = useRef(isWeb && !isMobile);
-  const modalLayer = useGlobalWebOverlayLayer("modal", isWeb && !isMobile && shouldRenderWeb);
+  const isDesktopWeb = isWeb && !isMobile;
+  const wasDesktopWebRef = useRef(isDesktopWeb);
+  const modalLayer = useGlobalWebOverlayLayer("modal", isDesktopWeb && shouldRenderWeb);
   const handleDismiss = useCallback(() => {
     handleSheetDismiss();
     onDismiss?.();
