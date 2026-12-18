@@ -12,7 +12,6 @@ import { installCli } from "./integrations/cli-install/install.js";
 import { shouldAutoInstallMacCli } from "./integrations/cli-install/path.js";
 
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import {
@@ -121,9 +120,9 @@ import {
 import { AgentNavigationInbox, parseAgentDeepLinkFromArgv } from "./agent-navigation.js";
 import { GRAVITY_PRODUCT_NAME } from "./gravity.js";
 import { closePowerControl, registerPowerControl } from "./power/index.js";
+import { APP_PRIVILEGED_SCHEME, APP_SCHEME, createAppProtocolHandler } from "./app-scheme.js";
 
 const DEV_SERVER_URL = process.env.EXPO_DEV_URL ?? "http://localhost:8081";
-const APP_SCHEME = "gravity";
 const GRAVITY_DEBUG = process.env.GRAVITY_DEBUG === "1";
 const DISABLE_SINGLE_INSTANCE_LOCK = process.env.GRAVITY_DISABLE_SINGLE_INSTANCE_LOCK === "1";
 const APP_NAME = process.env.GRAVITY_TEST_APP_NAME?.trim() || GRAVITY_PRODUCT_NAME;
@@ -571,12 +570,7 @@ ipcMain.handle("gravity:browser:copy-element", (_event, payload: unknown) =>
   browserCapture.copy(payload),
 );
 
-protocol.registerSchemesAsPrivileged([
-  {
-    scheme: APP_SCHEME,
-    privileges: { standard: true, secure: true, supportFetchAPI: true },
-  },
-]);
+protocol.registerSchemesAsPrivileged([APP_PRIVILEGED_SCHEME]);
 
 // ---------------------------------------------------------------------------
 // Window creation
@@ -982,32 +976,13 @@ async function bootstrap(): Promise<void> {
     }
   }
 
-  const appDistDir = getAppDistDir();
-  protocol.handle(APP_SCHEME, (request) => {
-    const { pathname, search, hash } = new URL(request.url);
-    const decodedPath = decodeURIComponent(pathname);
-
-    // Chromium can occasionally request the exported entrypoint directly.
-    // Canonicalize it back to the route URL so Expo Router sees `/`, not `/index.html`.
-    if (decodedPath.endsWith("/index.html")) {
-      const normalizedPath = decodedPath.slice(0, -"/index.html".length) || "/";
-      return Response.redirect(`${APP_SCHEME}://app${normalizedPath}${search}${hash}`, 307);
-    }
-
-    const filePath = path.join(appDistDir, decodedPath);
-    const relativePath = path.relative(appDistDir, filePath);
-
-    if (relativePath.startsWith("..") || path.isAbsolute(relativePath)) {
-      return new Response("Not found", { status: 404 });
-    }
-
-    // SPA fallback: serve index.html for routes without a file extension
-    if (!relativePath || !path.extname(relativePath)) {
-      return net.fetch(pathToFileURL(path.join(appDistDir, "index.html")).toString());
-    }
-
-    return net.fetch(pathToFileURL(filePath).toString());
-  });
+  protocol.handle(
+    APP_SCHEME,
+    createAppProtocolHandler({
+      appDistDir: getAppDistDir(),
+      fetchFile: (fileUrl) => net.fetch(fileUrl),
+    }),
+  );
 
   await applyAppIcon();
   setupApplicationMenu({
