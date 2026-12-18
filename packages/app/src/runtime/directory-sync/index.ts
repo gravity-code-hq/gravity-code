@@ -233,7 +233,7 @@ export class DirectorySync {
     this.releaseSubscriptions();
     this.fullDemandSources.clear();
     this.routeDemandIds.clear();
-    workspaceLabels.disconnect(this.serverId);
+    workspaceLabels.removeHost(this.serverId);
   }
 
   private releaseSubscriptions(): void {
