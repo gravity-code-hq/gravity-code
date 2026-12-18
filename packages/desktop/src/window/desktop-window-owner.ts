@@ -49,8 +49,12 @@ export function createDesktopWindowOwner<TAgentTarget>(
     await port.create({
       initialRoute: input.initialRoute,
       restoreWindowState: input.restoreWindowState,
-      onCreated: (webContentsId) => pendingProjects.set(webContentsId, input.pendingProjectPath),
-      onClosed: (webContentsId) => pendingProjects.delete(webContentsId),
+      onCreated: (webContentsId) => {
+        pendingProjects.set(webContentsId, input.pendingProjectPath);
+      },
+      onClosed: (webContentsId) => {
+        pendingProjects.delete(webContentsId);
+      },
     });
   };
 
