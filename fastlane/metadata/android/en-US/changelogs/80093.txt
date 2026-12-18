@@ -1,0 +1,7 @@
+Changed
+- The app opens faster: only the code the first screen needs runs at launch
+- Web and desktop load 3.1 MiB less JavaScript up front; languages, the terminal and file panels load on first use
+- Mermaid diagrams and syntax highlighting load their engines the first time they are needed
+- Schedules are read from memory instead of from disk every second
+
+Full notes: https://github.com/gravity-code-hq/gravity-code/changelog

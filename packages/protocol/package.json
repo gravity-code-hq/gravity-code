@@ -1,6 +1,6 @@
 {
   "name": "@gravity/protocol",
-  "version": "0.8.8",
+  "version": "0.8.9",
   "description": "Gravity shared protocol schemas and wire types",
   "files": [
     "dist",

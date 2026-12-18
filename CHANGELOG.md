@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.8.9 - 2026-12-17
+
+### Changed
+
+- The app opens faster: only the code the first screen needs runs at launch
+- Web and desktop load 3.1 MiB less JavaScript up front; languages, the terminal and file panels load on first use
+- Mermaid diagrams and syntax highlighting load their engines the first time they are needed
+- Schedules are read from memory instead of from disk every second
+- Opening a new folder no longer downloads the whole provider and model list again
+- Very large repositories are watched for changes instead of polled with Git
+- Closed menus and sheets no longer mount anything on phones, and sidebar rows re-render less
+- Subagents nobody opened no longer keep their output in memory
+- Import Session reads less of each Pi and OMP session file
+- Git plugin installs skip old file history, and local plugins rebuild faster
+- Quitting or restarting the daemon no longer waits on a client that stopped responding
+- Web pages in the desktop browser pane can no longer use the microphone, camera, location or USB devices
+- The desktop app runs on Electron 44.12.2, which shows the right local time in zones whose rules changed
+- A panel that crashes shows the error inside that panel instead of the whole screen
+
+### Fixed
+
+- A Codex agent that closed its input pipe could take the daemon down
+- Pages on other localhost names, like `evil.localhost` or `127.0.0.2`, could connect to the daemon
+- A schedule ID could point at a file outside the schedules folder
+- OpenCode runtime settings no longer appear in the daemon log, and invalid relay TLS or blank password environment values are rejected at startup
+- "Transport not connected" crash when a host connection closed or was replaced
+- Text typed while an earlier message was still sending was wiped
+- Leaving New workspace while it was creating made a second workspace and agent
+- A message sent as the connection dropped now says its delivery is unconfirmed
+- Long OMP replies flooded the daemon and could end the agent, and a failed OMP start now reports at once
+- One oversized line from an ACP agent no longer affects other chats
+- Provider checks no longer probe workspace folders that were deleted
+- Leap-day schedules more than a year ahead save
+- A deleted workspace label came back after an edit, and a label with an invalid colour stopped the daemon from starting
+- A terminal that reconnected stopped receiving output
+- The running ring and tool-call shimmer drifted out of step
+- The desktop browser's element picker selects the button under the pointer, and many open workspaces no longer pile up listeners
+- Hovering sidebar rows kept closed chats in memory, and reloaded plugins kept their previous copy
+- Android no longer crashes when backgrounded with a large workspace open
+
 ## 0.8.8 - 2026-12-01
 
 ### Added
