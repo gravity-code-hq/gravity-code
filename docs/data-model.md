@@ -398,7 +398,7 @@ Gravity uses these paths under the configured OpenAI base URL:
 
 **Path:** `$GRAVITY_HOME/schedules/{id}.json`
 
-One file per schedule. ID is 8 hex characters.
+One file per schedule. ID is 8 hex characters. `ScheduleStore` loads this directory once on first access and serves reads from memory, so manual edits to files on disk take effect after a daemon restart.
 
 The daemon seeds the default automations (`packages/protocol/src/schedule/templates.ts`) the first time it starts with a provider installed, then writes `schedules/.defaults-seeded`. Only Daily inbox digest starts active; Weekday repo health check and Daily change review start paused. The marker, not the schedule files, is what stops reseeding, so a user who deletes a default does not get it back. Delete the marker to seed again.
 

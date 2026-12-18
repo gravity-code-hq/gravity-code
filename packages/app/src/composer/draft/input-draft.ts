@@ -59,6 +59,7 @@ export interface AgentInputDraft {
   textReplacement: TextReplacement;
   attachments: UserComposerAttachment[];
   setAttachments: (updater: AttachmentUpdater) => void;
+  getRevision: () => number;
   clear: (lifecycle: "sent" | "abandoned") => void;
   isHydrated: boolean;
   attachmentFocusRequestId: number;
@@ -165,6 +166,13 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
     },
     [saveDraft],
   );
+
+  // Text typed on web is staged until after paint; publish it first so the revision
+  // reflects what the user has typed.
+  const getRevision = useCallback(() => {
+    textPublication.flush();
+    return useDraftStore.getState().getDraftRevision(draftKey);
+  }, [draftKey, textPublication]);
 
   const clear = useCallback(
     (lifecycle: "sent" | "abandoned") => {
@@ -326,6 +334,7 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
     textReplacement,
     attachments,
     setAttachments,
+    getRevision,
     clear,
     isHydrated,
     attachmentFocusRequestId,

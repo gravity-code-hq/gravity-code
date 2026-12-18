@@ -1495,11 +1495,6 @@ export class DaemonClient {
     this.disposeTransport(1000, "Client closed");
     this.providerSnapshotUpdates.clear();
     this.clearWaiters(new Error("Daemon client closed"));
-    await this.owned.close();
-    this.creations.close();
-    this.rejectPendingSendQueue(new Error("Daemon client closed"));
-    this.rejectPingProbe(new Error("Daemon client closed"));
-    this.terminalStreams.clearSlots();
     this.lastServerInfoMessage = null;
     if (this.runtimeMetricsInterval) {
       clearInterval(this.runtimeMetricsInterval);
@@ -1507,10 +1502,17 @@ export class DaemonClient {
       this.runtimeMetrics?.flush({ final: true });
       this.runtimeMetrics = null;
     }
+    // Transition out of "connected" synchronously when the transport is dropped, before
+    // async teardown yields, so listeners/heartbeats never observe status="connected" with a null transport.
     this.updateConnectionState(
       { status: "disposed" },
       { event: "DISPOSE", reason: "Client closed", reasonCode: "disposed" },
     );
+    await this.owned.close();
+    this.creations.close();
+    this.rejectPendingSendQueue(new Error("Daemon client closed"));
+    this.rejectPingProbe(new Error("Daemon client closed"));
+    this.terminalStreams.clearSlots();
   }
 
   ensureConnected(): void {
@@ -4991,6 +4993,8 @@ export class DaemonClient {
   async getProvidersSnapshot(options?: {
     cwd?: string;
     ifNoneMatch?: string;
+    /** Hashes of snapshot bodies the caller holds; the daemon omits a body it names. */
+    knownHashes?: string[];
     requestId?: string;
   }): Promise<GetProvidersSnapshotPayload> {
     const payload = await this.requestProvidersSnapshot(options);
@@ -5000,6 +5004,7 @@ export class DaemonClient {
   private requestProvidersSnapshot(options?: {
     cwd?: string;
     ifNoneMatch?: string;
+    knownHashes?: string[];
     requestId?: string;
   }): Promise<GetProvidersSnapshotPayload> {
     return this.sendCorrelatedSessionRequest({
@@ -5008,6 +5013,7 @@ export class DaemonClient {
         type: "get_providers_snapshot_request",
         cwd: options?.cwd,
         ifNoneMatch: options?.ifNoneMatch,
+        knownHashes: options?.knownHashes,
       },
       responseType: "get_providers_snapshot_response",
     });

@@ -1,4 +1,11 @@
-import React, { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from "react";
 import {
   useSidebarWorkspacesList,
   type SidebarProjectEntry,
@@ -43,6 +50,14 @@ interface SidebarModel extends SidebarWorkspacesListResult {
   collapsedProjectKeys: ReadonlySet<string>;
   toggleProjectCollapsed: (projectViewKey: string) => void;
   shortcutModel: SidebarShortcutModel;
+}
+
+function areStringSetsEqual(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
+  if (left.size !== right.size) return false;
+  for (const key of left) {
+    if (!right.has(key)) return false;
+  }
+  return true;
 }
 
 const SidebarModelContext = createContext<SidebarModel | null>(null);
@@ -108,10 +123,15 @@ export function SidebarModelProvider({
     const filtered = filterWorkspacesByLabels({ workspaces: byProject, ...labelFilter });
     return new Map(filtered.map((workspace) => [workspace.workspaceKey, workspace]));
   }, [labelFilter, resolvedProjectFilters, workspaceEntriesByKey]);
-  const visibleWorkspaceKeys = useMemo(
-    () => new Set(filteredWorkspaceEntriesByKey.keys()),
-    [filteredWorkspaceEntriesByKey],
-  );
+  const visibleWorkspaceKeysRef = useRef<Set<string>>(new Set());
+  const visibleWorkspaceKeys = useMemo(() => {
+    const next = new Set(filteredWorkspaceEntriesByKey.keys());
+    if (areStringSetsEqual(visibleWorkspaceKeysRef.current, next)) {
+      return visibleWorkspaceKeysRef.current;
+    }
+    visibleWorkspaceKeysRef.current = next;
+    return next;
+  }, [filteredWorkspaceEntriesByKey]);
   // The two filters prune differently on purpose. The project filter is a membership test on the
   // project itself, so a project you filtered TO survives even with no workspaces — it still owns
   // a header row you can create your first workspace under. The label filter can only ask about
@@ -138,7 +158,7 @@ export function SidebarModelProvider({
     list.projects,
     visibleWorkspaceKeys,
   ]);
-  const pinnedKeys = usePinnedSidebarKeys(filteredProjects);
+  const pinnedKeys = usePinnedSidebarKeys(filteredProjects, { enabled: active !== false });
   const projectionInput = useMemo(
     () => ({
       projects: filteredProjects,

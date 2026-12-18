@@ -221,6 +221,7 @@ export const en = {
     errors: {
       removePluginCommandAttachments: "Remove attachments to run /{{command}}.",
       failedToSend: "Failed to send message",
+      sendConnectionLost: "Connection lost. Gravity could not confirm that your message was sent.",
       failedToCreateAgent: "Failed to create agent",
       noHostSelected: "No host selected",
       initialPromptRequired: "Initial prompt is required",
@@ -2214,6 +2215,9 @@ export const en = {
     archiveFinishedRetry: "Retry ({{failed}}/{{total}})",
   },
   panels: {
+    renderError: {
+      title: "Unable to show this panel",
+    },
     draft: {
       newAgent: "New Agent",
       creatingAgent: "Creating agent",

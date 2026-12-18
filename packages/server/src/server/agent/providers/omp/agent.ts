@@ -965,6 +965,29 @@ export class OmpAgentSession implements AgentSession {
     this.runtimeSession.onEvent((event) => {
       this.handleRuntimeEvent(event);
     });
+    // OMP repeats the whole accumulated message in every message_update unless the host asks
+    // for deltas. Gravity reassembles text from deltas, so the snapshots are pure volume: a long
+    // thinking or tool-call stream otherwise writes O(n²) bytes and can fill OMP's 128 MiB RPC
+    // output spool while the daemon falls behind, which exits the runtime with code 1.
+    // COMPAT(ompEventFilter): added in v0.22.0, remove after 2027-06-14 once the supported OMP
+    // floor answers `set_event_filter` with `messageUpdates: "delta"`.
+    void this.runtimeSession
+      .setEventFilter({ events: null, messageUpdates: "delta" })
+      .then((active) => {
+        if (active.messageUpdates !== "delta") {
+          this.logger.debug(
+            { active },
+            "OMP did not confirm delta message updates; receiving full snapshots",
+          );
+        }
+        return undefined;
+      })
+      .catch((filterError: unknown) => {
+        this.logger.debug(
+          { err: filterError },
+          "OMP delta message updates unavailable; receiving full snapshots",
+        );
+      });
     void this.runtimeSession.setSubagentSubscription("events").catch((eventsError: unknown) => {
       this.logger.debug(
         { err: eventsError },
@@ -2060,7 +2083,7 @@ export class OmpAgentSession implements AgentSession {
     this.emitMessageContentChunks(
       this.activeAssistantContent.update(event.assistantMessageEvent),
       turnId,
-      message?.responseId,
+      event.messageId ?? message?.responseId,
     );
   }
 

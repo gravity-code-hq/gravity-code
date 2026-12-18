@@ -490,6 +490,8 @@ interface ClosePhysicalSocketParams {
 const SLOW_REQUEST_THRESHOLD_MS = 500;
 const EXTERNAL_SESSION_DISCONNECT_GRACE_MS = 90_000;
 const HELLO_TIMEOUT_MS = 15_000;
+// Leave time for the rest of daemon cleanup before the worker's shutdown deadline.
+const SHUTDOWN_SOCKET_CLOSE_GRACE_MS = 1_000;
 const WS_CLOSE_HELLO_TIMEOUT = 4001;
 const WS_CLOSE_INVALID_HELLO = 4002;
 const WS_CLOSE_INCOMPATIBLE_PROTOCOL = 4003;
@@ -1120,31 +1122,12 @@ export class VoiceAssistantWebSocketServer {
 
       cleanupPromises.push(Promise.resolve(connection.session.cleanup()));
       for (const ws of connection.sockets) {
-        cleanupPromises.push(
-          new Promise<void>((resolve) => {
-            // WebSocket.CLOSED = 3
-            if (ws.readyState === 3) {
-              resolve();
-              return;
-            }
-            ws.once("close", () => resolve());
-            ws.close();
-          }),
-        );
+        cleanupPromises.push(this.closeSocketForShutdown(ws));
       }
     }
 
     for (const ws of pendingSockets) {
-      cleanupPromises.push(
-        new Promise<void>((resolve) => {
-          if (ws.readyState === 3) {
-            resolve();
-            return;
-          }
-          ws.once("close", () => resolve());
-          ws.close();
-        }),
-      );
+      cleanupPromises.push(this.closeSocketForShutdown(ws));
     }
 
     await Promise.all(cleanupPromises);
@@ -1156,6 +1139,28 @@ export class VoiceAssistantWebSocketServer {
     this.socketIdentities.clear();
     this.externalSessionsByKey.clear();
     this.wss.close();
+  }
+
+  private async closeSocketForShutdown(ws: WebSocketLike): Promise<void> {
+    if (ws.readyState === 3) return; // WebSocket.CLOSED
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        timer = setTimeout(() => {
+          try {
+            ws.terminate?.();
+            resolve();
+          } catch (error) {
+            reject(error);
+          }
+        }, SHUTDOWN_SOCKET_CLOSE_GRACE_MS);
+        ws.once("close", () => resolve());
+        ws.close();
+      });
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private sendToClient(ws: WebSocketLike, message: WSOutboundMessage): void {
@@ -2906,15 +2911,13 @@ function defaultPortForOriginProtocol(protocol: string): string | null {
   return null;
 }
 
+const CANONICAL_LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "0:0:0:0:0:0:0:1"]);
+
+// Only canonical loopback hosts are interchangeable; *.localhost subdomains and
+// sibling 127.x.y.z addresses remain distinct origins.
 function isLoopbackAlias(hostname: string): boolean {
   const normalized = stripIpv6Brackets(hostname).toLowerCase();
-  if (normalized === "localhost" || normalized.endsWith(".localhost")) {
-    return true;
-  }
-  if (normalized === "::1" || normalized === "0:0:0:0:0:0:0:1") {
-    return true;
-  }
-  return /^127(?:\.\d{1,3}){3}$/.test(normalized);
+  return CANONICAL_LOOPBACK_HOSTS.has(normalized);
 }
 
 export function isWebSocketSameOrigin(

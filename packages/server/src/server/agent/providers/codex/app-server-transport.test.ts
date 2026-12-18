@@ -8,6 +8,22 @@ import {
 import { CodexAppServerClient } from "./app-server-transport.js";
 
 describe("Codex app-server transport", () => {
+  test("closes an active transport once when stdin fails before the child exits", async () => {
+    const child = createCodexAppServerChildProcess();
+    const client = new CodexAppServerClient(child, createTestLogger());
+    const terminated = vi.fn();
+    client.setUnexpectedTerminationHandler(terminated);
+    const failure = new Error("write EPIPE");
+    const first = expect(client.request("thread/read", {})).rejects.toBe(failure);
+    const second = expect(client.request("thread/loaded/list", {})).rejects.toBe(failure);
+    child.stdin.emit("error", failure);
+    child.stdin.emit("error", failure);
+    await Promise.all([first, second]);
+    expect(terminated).toHaveBeenCalledTimes(1);
+    expect(terminated).toHaveBeenCalledWith(failure);
+    await expect(client.request("thread/read", {})).rejects.toThrow("client is closed");
+  });
+
   test("ignores non-JSON stdout lines without dropping pending requests", async () => {
     const child = createCodexAppServerChildProcess();
     const client = new CodexAppServerClient(child, createTestLogger());

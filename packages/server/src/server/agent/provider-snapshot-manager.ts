@@ -1,6 +1,7 @@
 import { normalizeAgentModelCatalog } from "@gravity/protocol/agent-types";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
+import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -57,6 +58,11 @@ const DEFAULT_REFRESH_TIMEOUT_MS = 120_000;
 const MAX_REFRESH_TIMEOUT_MS = 2_147_483_647;
 const DEFAULT_DIAGNOSTIC_TIMEOUT_MS = 120_000;
 const PROVIDER_REFRESH_DEADLINE_ENV = "GRAVITY_PROVIDER_REFRESH_TIMEOUT_MS";
+/**
+ * How long a refresh waits on one workspace directory check. A stalled network or FUSE mount
+ * keeps its target rather than holding up every other workspace's refresh.
+ */
+const WORKSPACE_DIRECTORY_CHECK_TIMEOUT_MS = 1_000;
 export const GLOBAL_PROVIDER_SNAPSHOT_KEY = "gravity:global";
 
 function validRefreshDeadline(value: unknown): number | undefined {
@@ -122,6 +128,7 @@ export interface ProviderSnapshotManagerOptions {
   extraClients?: Partial<Record<AgentProvider, AgentClient>>;
   refreshTimeoutMs?: number;
   diagnosticTimeoutMs?: number;
+  statWorkspaceDirectory?: (cwd: string) => Promise<unknown>;
   openCodeBridge?: OpenCodeBridge;
 }
 
@@ -228,6 +235,8 @@ interface RegistryGeneration {
 interface Target {
   bindings: Map<AgentProvider, CatalogBinding>;
   snapshot: ProviderSnapshot;
+  /** Reads waiting on this target's probes; refreshes never forget a target while one waits. */
+  readers: number;
 }
 
 type ProviderCatalogScope = { scope: "global" } | { scope: "workspace"; cwd: string };
@@ -240,6 +249,9 @@ interface ProviderSnapshotTarget {
 export class ProviderSnapshotManager {
   private readonly catalogs = new Map<string, Map<AgentProvider, ProviderCatalog>>();
   private readonly targets = new Map<string, Target>();
+  private readonly statWorkspaceDirectory: (cwd: string) => Promise<unknown>;
+  /** One directory check per cwd at a time, so a stalled mount can't pile up blocked stats. */
+  private readonly directoryChecks = new Map<string, Promise<boolean>>();
   private readonly events = new EventEmitter();
   private destroyed = false;
   private refreshTimeoutMs: number;
@@ -260,6 +272,7 @@ export class ProviderSnapshotManager {
 
   constructor(options: ProviderSnapshotManagerOptions) {
     this.logger = options.logger;
+    this.statWorkspaceDirectory = options.statWorkspaceDirectory ?? stat;
     this.pluginProviders = new PluginAgentClientRegistry(
       options.logger.child({ module: "plugin-providers" }),
     );
@@ -318,11 +331,55 @@ export class ProviderSnapshotManager {
     // Refresh each known target: provider keys coalesce reads, while target-scoped
     // providers must discover again in their own execution context.
     await this.refreshProviders(target, providersToRefresh);
+    const cwds = await this.pruneMissingWorkspaceTargets();
     await Promise.all(
-      [...this.targets.keys()]
-        .filter((cwd) => cwd !== homeCwd)
-        .map((cwd) => this.warmUp(createWorkspaceSnapshotTarget(cwd), providersToRefresh)),
+      cwds.map((cwd) => this.warmUp(createWorkspaceSnapshotTarget(cwd), providersToRefresh)),
     );
+  }
+
+  /**
+   * Forgets workspace targets whose directory is gone (archived or deleted worktrees) and returns
+   * the rest. Probing a missing cwd can only run into the provider's ready timeout, and those
+   * probes share each provider's discovery limiter with the agents being created. A client that
+   * asks about the cwd again registers it again. A missing target that a read is still waiting on
+   * is left alone, neither forgotten nor probed again, so the read gets its own probe's result.
+   */
+  private async pruneMissingWorkspaceTargets(): Promise<string[]> {
+    const cwds = [...this.targets.keys()].filter((cwd) => !isGlobalProviderSnapshotKey(cwd));
+    const isMissing = await Promise.all(cwds.map((cwd) => this.directoryIsMissing(cwd)));
+    const live: string[] = [];
+    cwds.forEach((cwd, index) => {
+      const target = this.targets.get(cwd);
+      if (!target) return;
+      if (!isMissing[index]) {
+        live.push(cwd);
+        return;
+      }
+      if (target.readers > 0) return;
+      this.targets.delete(cwd);
+      this.catalogs.delete(targetCatalogKey(cwd));
+    });
+    return live;
+  }
+
+  private directoryIsMissing(cwd: string): Promise<boolean> {
+    let check = this.directoryChecks.get(cwd);
+    if (!check) {
+      check = this.statWorkspaceDirectory(cwd).then(
+        () => false,
+        (error: NodeJS.ErrnoException) =>
+          // Anything else (permissions, I/O) leaves the decision to the provider's own probe.
+          error.code === "ENOENT" || error.code === "ENOTDIR",
+      );
+      this.directoryChecks.set(cwd, check);
+      void check.finally(() => this.directoryChecks.delete(cwd));
+    }
+    // A check that doesn't answer in time counts as present, like other uncertain errors.
+    return withTimeout(
+      check,
+      WORKSPACE_DIRECTORY_CHECK_TIMEOUT_MS,
+      `Timed out checking workspace directory ${cwd}`,
+    ).catch(() => false);
   }
 
   async warmUpSnapshotForCwd(options: ProviderSnapshotWarmUpOptions): Promise<void> {
@@ -441,13 +498,20 @@ export class ProviderSnapshotManager {
 
   async listProviders(input: ProviderSnapshotReadOptions = {}): Promise<ProviderSnapshotEntry[]> {
     const target = resolveProviderSnapshotTarget(input.cwd);
-    if (input.wait) {
-      await this.warmUpSnapshotForCwd({ cwd: input.cwd, providers: input.providers });
-    }
     const providerFilter = input.providers ? new Set(input.providers) : null;
-    const snapshot = input.wait
-      ? this.getOrCreateTarget(target.snapshotCwd).snapshot
-      : this.getSnapshotForTarget(target, input.providers);
+    let snapshot: ProviderSnapshot;
+    if (input.wait) {
+      const waited = this.getOrCreateTarget(target.snapshotCwd);
+      waited.readers++;
+      try {
+        await this.warmUpSnapshotForCwd({ cwd: input.cwd, providers: input.providers });
+      } finally {
+        waited.readers--;
+      }
+      snapshot = this.getOrCreateTarget(target.snapshotCwd).snapshot;
+    } else {
+      snapshot = this.getSnapshotForTarget(target, input.providers);
+    }
     const entries = snapshot.records.map(({ entry }) => entry);
     return providerFilter ? entries.filter((entry) => providerFilter.has(entry.provider)) : entries;
   }
@@ -922,9 +986,10 @@ export class ProviderSnapshotManager {
             `Timed out resolving ${provider} catalogue key`,
           )
         : await Promise.resolve(undefined);
-      key = JSON.stringify(
-        sharedKey === undefined ? ["target", snapshotCwd] : ["provider", sharedKey],
-      );
+      key =
+        sharedKey === undefined
+          ? targetCatalogKey(snapshotCwd)
+          : JSON.stringify(["provider", sharedKey]);
     } catch (error) {
       if (currentBinding() !== binding) return currentBinding()?.promise;
       binding.force = false;
@@ -1097,6 +1162,7 @@ export class ProviderSnapshotManager {
     if (!target) {
       target = {
         bindings: new Map(),
+        readers: 0,
         snapshot: {
           cwd,
           records: this.generation.order.map(
@@ -1138,6 +1204,11 @@ export function resolveSnapshotCwd(cwd?: string | null): string {
     resolved = `${resolved}\\`;
   }
   return resolved;
+}
+
+/** Catalogue key for a provider without a shared cache key; pruning evicts by the same key. */
+function targetCatalogKey(cwd: string): string {
+  return JSON.stringify(["target", cwd]);
 }
 
 function resolveProviderSnapshotTarget(cwd?: string | null): ProviderSnapshotTarget {

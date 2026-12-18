@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -478,7 +478,27 @@ export interface AdaptiveModalSheetProps {
   contextBridge?: ContextBridge | null;
 }
 
-export function AdaptiveModalSheet({
+export function AdaptiveModalSheet(props: AdaptiveModalSheetProps) {
+  const { visible, onDismiss } = props;
+  // A closed sheet mounts nothing. It stays mounted through its close animation and unmounts
+  // when the presentation reports its dismissal.
+  const [mounted, setMounted] = useState(visible);
+
+  if (visible && !mounted) {
+    setMounted(true);
+  }
+
+  const handleDismiss = useCallback(() => {
+    setMounted(false);
+    onDismiss?.();
+  }, [onDismiss]);
+
+  return mounted || visible ? (
+    <AdaptiveModalSheetPresentation {...props} onDismiss={handleDismiss} />
+  ) : null;
+}
+
+function AdaptiveModalSheetPresentation({
   header,
   visible,
   onClose,
@@ -544,7 +564,9 @@ export function AdaptiveModalSheet({
   });
   const [shouldRenderWeb, setShouldRenderWeb] = useState(visible);
   const [isWebClosing, setIsWebClosing] = useState(false);
-  const modalLayer = useGlobalWebOverlayLayer("modal", isWeb && !isMobile && shouldRenderWeb);
+  const isDesktopWeb = isWeb && !isMobile;
+  const wasDesktopWebRef = useRef(isDesktopWeb);
+  const modalLayer = useGlobalWebOverlayLayer("modal", isDesktopWeb && shouldRenderWeb);
   const handleDismiss = useCallback(() => {
     handleSheetDismiss();
     onDismiss?.();
@@ -596,7 +618,17 @@ export function AdaptiveModalSheet({
   });
 
   useEffect(() => {
-    if (!isWeb || isMobile) return;
+    if (!isWeb) return;
+    const wasDesktop = wasDesktopWebRef.current;
+    wasDesktopWebRef.current = !isMobile;
+    if (isMobile) {
+      if (wasDesktop && !visible && shouldRenderWeb) {
+        setShouldRenderWeb(false);
+        setIsWebClosing(false);
+        onDismiss?.();
+      }
+      return;
+    }
     if (visible) {
       setShouldRenderWeb(true);
       setIsWebClosing(false);

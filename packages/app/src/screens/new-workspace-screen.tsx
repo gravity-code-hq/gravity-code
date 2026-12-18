@@ -122,6 +122,11 @@ import {
   upsertCreatedTerminalPayload,
 } from "./workspace/terminals/state";
 import { captureWorkspaceDraftCleanup } from "./new-workspace/background-handoff";
+import {
+  buildSubmissionSlot,
+  runSlotSubmission,
+  useIsSlotSubmissionInFlight,
+} from "./new-workspace/in-flight-submissions";
 import { useNewWorkspaceScreenPresence } from "./new-workspace/screen-presence";
 
 const ThemedFolderPlus = withUnistyles(FolderPlus);
@@ -159,6 +164,7 @@ interface NewWorkspaceScreenProps {
 const NO_TERMINAL_ATTACHMENTS: UserComposerAttachment[] = [];
 function noopChangeAttachments() {}
 function noopClearDraft() {}
+const getTerminalDraftRevision = () => 0;
 
 const PROJECT_ICON_FALLBACK_FONT_SIZE = 10;
 const ThemedChevronDown = withUnistyles(ChevronDown);
@@ -792,15 +798,8 @@ interface CreateChatAgentInput {
   };
 }
 
-const pendingWorkspaceSubmissions = new Map<string, Promise<SubmitOutcome>>();
 function runCreateChatAgent(input: CreateChatAgentInput): Promise<SubmitOutcome> {
-  const key = JSON.stringify([input.serverId, input.draftId]);
-  const pending = pendingWorkspaceSubmissions.get(key);
-  if (pending) return pending;
-  const submission = Promise.resolve().then(() => createWorkspaceChatAgent(input));
-  pendingWorkspaceSubmissions.set(key, submission);
-  void submission.finally(() => pendingWorkspaceSubmissions.delete(key)).catch(() => undefined);
-  return submission;
+  return runSlotSubmission(buildSubmissionSlot(input), () => createWorkspaceChatAgent(input));
 }
 
 async function createWorkspaceChatAgent(input: CreateChatAgentInput): Promise<SubmitOutcome> {
@@ -1582,6 +1581,9 @@ export function NewWorkspaceScreen({
     projects: projectIconTargets,
   });
   const draftKey = initialDraftKey;
+  const isSubmissionInFlight = useIsSlotSubmissionInFlight(
+    buildSubmissionSlot({ serverId: selectedServerId, draftKey }),
+  );
   const chatDraft = useAgentInputDraft({
     draftKey,
     composer: buildComposerConfig({
@@ -2180,6 +2182,7 @@ export function NewWorkspaceScreen({
                 attachments={NO_TERMINAL_ATTACHMENTS}
                 onChangeAttachments={noopChangeAttachments}
                 cwd={selectedSourceDirectory ?? ""}
+                getDraftRevision={getTerminalDraftRevision}
                 clearDraft={noopClearDraft}
                 autoFocus={terminalTakesPrompt}
                 autoFocusKey={launchFocusKey}
@@ -2197,6 +2200,7 @@ export function NewWorkspaceScreen({
                 submitButtonTestID="workspace-create-submit"
                 submitIcon="return"
                 isSubmitLoading={isPending}
+                isSubmitBlocked={isSubmissionInFlight}
                 waitForForgeAutoAttachOnSubmit
                 submitBehavior="preserve-and-lock"
                 blurOnSubmit={true}
@@ -2208,6 +2212,7 @@ export function NewWorkspaceScreen({
                 onForgeChangeRequestDetected={handleForgeChangeRequestDetected}
                 onForgeChangeRequestAutoAttach={handleForgeChangeRequestAutoAttach}
                 cwd={selectedSourceDirectory ?? ""}
+                getDraftRevision={chatDraft.getRevision}
                 clearDraft={handleClearDraft}
                 autoFocus
                 autoFocusKey={launchFocusKey}

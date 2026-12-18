@@ -95,6 +95,16 @@ npx cross-env APP_VARIANT=production expo run:android --variant=release
 rm -rf android
 ```
 
+`modules/gravity-saved-state` makes `MainActivity` save nothing. The activity calls `onCreate(null)`, so it
+never restores state, but Android still parcels the window's view hierarchy into the binder
+transaction of `onStop()`, and a large view tree overflows it (`TransactionTooLargeException`).
+Its test mounts a view tree that parcels to over 500 KB and checks that the override leaves a
+near-empty bundle. With an emulator or device connected, run it from `packages/app/android`:
+
+```bash
+./gradlew :gravity-saved-state:connectedDebugAndroidTest --no-daemon --max-workers=2 -Dorg.gradle.parallel=false
+```
+
 ## Running on an emulator against a worktree daemon
 
 `npm run android` builds and installs the dev client, but two connections have to reach your Mac from inside the emulator — Metro (the JS bundle) and the Gravity daemon — and **the emulator does not share the host's loopback**: `localhost` inside the emulator is the emulator itself. Reach the host at `10.0.2.2` (the standard AVD's host alias) for both:

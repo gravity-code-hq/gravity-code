@@ -348,6 +348,7 @@ function isControlEntryType(type: string): boolean {
     type === "system_prompt" ||
     type === "model_change" ||
     type === "thinking_level_change" ||
+    type === "credential_pin" ||
     type === "tool_execution" ||
     type.startsWith("tool_execution_")
   );

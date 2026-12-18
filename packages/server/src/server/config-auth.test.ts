@@ -55,4 +55,41 @@ describe("daemon auth config", () => {
     expect(config.auth?.password).toMatch(/^\$2[aby]\$12\$/);
     expect(isBearerTokenValid({ password: config.auth?.password, token: "from-env" })).toBe(true);
   });
+
+  test.each([undefined, ""])("treats %j as unset and keeps the persisted hash", async (value) => {
+    const gravityHome = await createGravityHome({
+      version: 1,
+      daemon: { auth: { password: CONFIG_PASSWORD_HASH } },
+    });
+    const config = loadConfig(gravityHome, { env: { GRAVITY_PASSWORD: value } });
+    expect(config.auth).toEqual({ password: CONFIG_PASSWORD_HASH });
+  });
+
+  test("leaves auth disabled when GRAVITY_PASSWORD is empty and nothing is persisted", async () => {
+    const gravityHome = await createGravityHome({ version: 1 });
+    expect(loadConfig(gravityHome, { env: { GRAVITY_PASSWORD: "" } }).auth).toBeUndefined();
+  });
+
+  test.each([" ", "   ", "\t\n"])(
+    "rejects whitespace-only GRAVITY_PASSWORD %j instead of running without a password",
+    async (value) => {
+      const gravityHome = await createGravityHome({ version: 1 });
+      expect(() => loadConfig(gravityHome, { env: { GRAVITY_PASSWORD: value } })).toThrow(
+        expect.objectContaining({ variable: "GRAVITY_PASSWORD", reason: "whitespace_only" }),
+      );
+    },
+  );
+
+  test("accepts a password of exactly 72 UTF-8 bytes", async () => {
+    const gravityHome = await createGravityHome({ version: 1 });
+    const config = loadConfig(gravityHome, { env: { GRAVITY_PASSWORD: "a".repeat(72) } });
+    expect(config.auth?.password).toEqual(expect.any(String));
+  });
+
+  test("accepts a GRAVITY_PASSWORD over 72 UTF-8 bytes", async () => {
+    const gravityHome = await createGravityHome({ version: 1 });
+    // Long generated secrets (for example `openssl rand -hex 64`) have always been accepted.
+    const config = loadConfig(gravityHome, { env: { GRAVITY_PASSWORD: "a".repeat(128) } });
+    expect(config.auth?.password).toEqual(expect.any(String));
+  });
 });

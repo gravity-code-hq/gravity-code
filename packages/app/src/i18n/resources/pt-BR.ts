@@ -225,6 +225,8 @@ export const ptBR: TranslationResources = {
     errors: {
       removePluginCommandAttachments: "Remova os anexos para executar /{{command}}.",
       failedToSend: "Falha ao enviar mensagem",
+      sendConnectionLost:
+        "A conexão foi perdida. O Gravity não conseguiu confirmar o envio da sua mensagem.",
       failedToCreateAgent: "Falha ao criar agente",
       noHostSelected: "Nenhum host selecionado",
       initialPromptRequired: "O prompt inicial é obrigatório",
@@ -2225,6 +2227,9 @@ export const ptBR: TranslationResources = {
     archiveFinishedRetry: "Tentar novamente ({{failed}}/{{total}})",
   },
   panels: {
+    renderError: {
+      title: "Não foi possível exibir este painel",
+    },
     draft: {
       newAgent: "Novo Agente",
       creatingAgent: "Criando agente",

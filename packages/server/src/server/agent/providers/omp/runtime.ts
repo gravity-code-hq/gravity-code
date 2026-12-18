@@ -1,5 +1,7 @@
 import type {
   OmpAgentMessage,
+  OmpEventFilter,
+  OmpEventFilterResult,
   OmpModel,
   OmpPromptAck,
   OmpRpcHostToolDefinition,
@@ -59,6 +61,7 @@ export interface OmpRuntimeSession {
   getSessionStats(): Promise<OmpSessionStats>;
   getCommands(): Promise<OmpRpcSlashCommand[]>;
   setSubagentSubscription(level: OmpSubagentSubscriptionLevel): Promise<void>;
+  setEventFilter(filter: OmpEventFilter): Promise<OmpEventFilterResult>;
   setHostTools(tools: OmpRpcHostToolDefinition[]): Promise<string[]>;
   sendHostToolResult(result: OmpRpcHostToolResult): void;
   sendHostToolUpdate(update: OmpRpcHostToolUpdate): void;
