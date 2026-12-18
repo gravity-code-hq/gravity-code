@@ -443,6 +443,11 @@ function removeUserMessageAt(items: UserMessageItem[], index: number): UserMessa
   return [...items.slice(0, index), ...items.slice(index + 1)];
 }
 
+// Older starts can stay unmatched in history after an interrupted attempt.
+function newestLoadingCompactionIndex(items: StreamItem[]): number {
+  return items.findLastIndex((item) => item.kind === "compaction" && item.status === "loading");
+}
+
 function mergeRetainedLifecycleItem(tail: StreamItem[], retained: StreamItem): StreamItem[] | null {
   if (retained.kind === "plugin") {
     return replaceTimelineIdentityItem(tail, retained);
@@ -485,9 +490,7 @@ function mergeRetainedLifecycleItem(tail: StreamItem[], retained: StreamItem): S
     return next;
   }
   if (retained.kind === "compaction" && retained.status === "completed") {
-    const tailIndex = tail.findIndex(
-      (item) => item.kind === "compaction" && item.status === "loading",
-    );
+    const tailIndex = newestLoadingCompactionIndex(tail);
     const existing = tail[tailIndex];
     if (tailIndex < 0 || !existing || existing.kind !== "compaction") {
       return null;
@@ -1485,7 +1488,7 @@ function reduceTimelineCompaction(
   timelineCursor?: TimelinePosition,
 ): StreamItem[] {
   if (item.status === "completed") {
-    const loadingIdx = state.findIndex((s) => s.kind === "compaction" && s.status === "loading");
+    const loadingIdx = newestLoadingCompactionIndex(state);
     const existing = loadingIdx >= 0 ? state[loadingIdx] : undefined;
     if (loadingIdx >= 0 && existing && existing.kind === "compaction") {
       const updated: CompactionItem = {
