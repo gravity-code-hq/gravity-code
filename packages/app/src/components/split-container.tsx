@@ -92,7 +92,7 @@ import {
 import type { WorkspaceTab } from "@/workspace-tabs/model";
 import { recordRenderProfileReasons, RenderProfile } from "@/utils/render-profiler";
 import { inlineUnistylesStyle } from "@/styles/unistyles-inline-style";
-import { isNative } from "@/constants/platform";
+import { isNative, isWeb } from "@/constants/platform";
 import { panelTargetSupportsHost } from "@/plugins/workspace-panels/locations";
 
 interface SplitContainerProps {
@@ -979,6 +979,7 @@ function SplitNodeView({
   focusModeEnabled,
   onExitFocusMode,
 }: SplitNodeViewProps) {
+  const groupRef = useRef<View>(null);
   // The group's size is read when a split drag starts. Held in state it would re-render the pane
   // tree at every step of a sidebar resize, which changes the group's width continuously.
   const groupContainerSize = useRef(0);
@@ -1019,6 +1020,12 @@ function SplitNodeView({
     },
     [groupDirection],
   );
+
+  const measureGroupForDrag = useCallback(() => {
+    const group = groupRef.current as unknown as HTMLElement | null;
+    if (!group) return 0;
+    return groupDirection === "horizontal" ? group.offsetWidth : group.offsetHeight;
+  }, [groupDirection]);
 
   const groupStyle = useMemo(
     () => [
@@ -1079,7 +1086,7 @@ function SplitNodeView({
   }
 
   return (
-    <View style={groupStyle} onLayout={handleGroupLayout}>
+    <View ref={groupRef} style={groupStyle} onLayout={isWeb ? undefined : handleGroupLayout}>
       {node.group.children.map((child, index) => (
         <Fragment key={getNodeKey(child)}>
           <SplitGroupChild
@@ -1139,7 +1146,7 @@ function SplitNodeView({
               groupId={node.group.id}
               index={index}
               sizes={groupSizes}
-              readContainerSize={readGroupContainerSize}
+              readContainerSize={isWeb ? measureGroupForDrag : readGroupContainerSize}
               onPreviewResizeSplit={previewResizeSplit}
               onResizeSplit={onResizeSplit}
             />
