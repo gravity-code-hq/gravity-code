@@ -2548,6 +2548,7 @@ async function getCheckoutCommitRecords({
     "log",
     revision,
     "--diff-merges=first-parent",
+    "--no-relative",
     `--format=${COMMIT_LOG_FORMAT}`,
     "--raw",
     "--numstat",
