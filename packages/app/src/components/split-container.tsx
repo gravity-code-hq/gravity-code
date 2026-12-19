@@ -461,6 +461,7 @@ export function SplitContainer({
     const nextWidth = event.nativeEvent.layout.width;
     setWorkspaceShellWidth((current) => (current === nextWidth ? current : nextWidth));
   }, []);
+  const readWorkspaceShellWidth = useCallback(() => workspaceShellWidth, [workspaceShellWidth]);
   const previewExplorerSidebarResize = useCallback(
     (_groupId: string, sizes: number[]) => {
       const nextRatio = sizes[1];
@@ -726,7 +727,7 @@ export function SplitContainer({
                 groupId={EXPLORER_SIDEBAR_RESIZE_GROUP_ID}
                 index={0}
                 sizes={explorerSidebarDockSizes}
-                containerSize={workspaceShellWidth}
+                readContainerSize={readWorkspaceShellWidth}
                 onPreviewResizeSplit={previewExplorerSidebarResize}
                 onResizeSplit={commitExplorerSidebarResize}
               />
@@ -978,7 +979,10 @@ function SplitNodeView({
   focusModeEnabled,
   onExitFocusMode,
 }: SplitNodeViewProps) {
-  const [groupContainerSize, setGroupContainerSize] = useState(0);
+  // The group's size is read when a split drag starts. Held in state it would re-render the pane
+  // tree at every step of a sidebar resize, which changes the group's width continuously.
+  const groupContainerSize = useRef(0);
+  const readGroupContainerSize = useCallback(() => groupContainerSize.current, []);
   const groupId = node.kind === "group" ? node.group.id : null;
   const groupDirection = node.kind === "group" ? node.group.direction : null;
 
@@ -1008,11 +1012,10 @@ function SplitNodeView({
   );
   const handleGroupLayout = useCallback(
     (event: LayoutChangeEvent) => {
-      const nextSize =
+      groupContainerSize.current =
         groupDirection === "horizontal"
           ? event.nativeEvent.layout.width
           : event.nativeEvent.layout.height;
-      setGroupContainerSize((current) => (current === nextSize ? current : nextSize));
     },
     [groupDirection],
   );
@@ -1136,7 +1139,7 @@ function SplitNodeView({
               groupId={node.group.id}
               index={index}
               sizes={groupSizes}
-              containerSize={groupContainerSize}
+              readContainerSize={readGroupContainerSize}
               onPreviewResizeSplit={previewResizeSplit}
               onResizeSplit={onResizeSplit}
             />
