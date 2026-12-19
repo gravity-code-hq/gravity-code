@@ -20,6 +20,14 @@ import { isSameOrDescendantPath } from "../src/utils/paths.ts";
 
 console.log("=== CWD Filter Path Tests ===\n");
 
+{
+  const sibling = "/home/user/project\\archive";
+  assert.equal(isSameOrDescendantPath("/home/user/project", sibling), false);
+  assert.equal(isSameOrDescendantPath(sibling, "/home/user/project/archive"), false);
+  assert.equal(isSameOrDescendantPath(sibling, sibling + "/src"), true);
+  assert.equal(isSameOrDescendantPath("//server/share", "\\\\server\\share\\src"), true);
+}
+
 // Test 1: Unix exact match
 {
   console.log("Test 1: Unix exact match");
