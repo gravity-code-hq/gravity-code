@@ -753,6 +753,10 @@ export function SplitContainer({
             </>
           ) : null}
         </View>
+        {/* Keep pointer moves and release in the document that owns the drag. */}
+        {isWeb && activeDragTabId !== null && (
+          <style>{"iframe { pointer-events: none !important; }"}</style>
+        )}
         <DragOverlay dropAnimation={null}>
           {activeDragTabId ? (
             <DragOverlayTabChip
