@@ -35,6 +35,7 @@ const RADAR_TASK_KIND_LABEL_KEYS: Record<string, string> = {
   error: "radar.task.kind.error",
   ticket: "radar.task.kind.ticket",
   linear: "radar.task.kind.linear",
+  request: "radar.task.kind.request",
 };
 
 export function radarStatusBadge(status: RadarStatus): RadarBadge {

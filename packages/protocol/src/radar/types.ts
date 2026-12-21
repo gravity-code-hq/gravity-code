@@ -94,8 +94,8 @@ export const RADAR_TASK_TURN_LIMIT = 20;
 /** One Slack message a radar decided to act on. One task maps to one agent conversation. */
 export const RadarTaskSchema = z.object({
   id: z.string(),
-  // "error" | "ticket" | "linear" today. A string so a newer daemon can add
-  // kinds without breaking an older app's parse.
+  // "error" | "ticket" | "linear" | "request" today. A string so a newer daemon
+  // can add kinds without breaking an older app's parse.
   kind: z.string(),
   summary: z.string(),
   author: z.string().nullable(),
@@ -129,11 +129,12 @@ export type RadarTask = z.infer<typeof RadarTaskSchema>;
 /**
  * What a check decided about one new message. `decision` is a string so a
  * newer daemon can add outcomes: "task" (a task was created), "not_actionable"
- * (triage saw nothing to do), "human" (posted by a person and not a Linear
- * hand-off), "tracked" (its thread already has a task), "handled" (already
- * answered by the acting Slack account or marked done with a reaction),
- * "over_limit" (past a task cap; it waits for the next check), "waiting" (real
- * work that is missing detail; it is read again later).
+ * (triage saw nothing to do), "tracked" (its thread already has a task),
+ * "handled" (already answered by the acting Slack account or marked done with
+ * a reaction), "over_limit" (past a task cap; it waits for the next check),
+ * "waiting" (real work that is missing detail; it is read again later).
+ * Daemons before v0.8.10 also report "human": posted by a person and not a
+ * Linear hand-off.
  */
 export const RadarCheckMessageSchema = z.object({
   ts: z.string(),

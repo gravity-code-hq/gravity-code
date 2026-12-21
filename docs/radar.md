@@ -1,6 +1,6 @@
 # Radar
 
-A radar watches one Slack channel for one project. Every five minutes it reads what is new, and when a bot posts an error or a ticket it puts an agent on it: one agent conversation per message, a reply in the thread, a pull request when the fix is clear, and a ✅ on the original message when the work lands. The daemon owns the loop; the app renders radars and their tasks.
+A radar watches one Slack channel for one project. Every five minutes it reads what is new, and when a bot posts an error or a ticket, or a person asks for a fix, it puts an agent on it: one agent conversation per message, a reply in the thread, a pull request when the fix is clear, and a ✅ on the original message when the work lands. The daemon owns the loop; the app renders radars and their tasks.
 
 ## Why there is no Slack login
 
@@ -20,7 +20,7 @@ Linear works the same way. A radar uses the provider's Linear tools when a task 
 1. **Settle pull requests.** For each task in `pr_open`, ask `gh pr view` for the state. Merged queues a `merged` turn; closed ends the task. No model is involved.
 2. **Triage.** A hidden internal agent on the provider's cheapest model reads the channel and returns JSON (`RadarTriageSchema`): the messages newer than the cursor, each classified, plus replies in threads Radar already answered. It is told to change nothing.
 3. **Apply.** `applyTriageResult` turns that into tasks. These rules are code, so a triage run cannot talk its way past them:
-   - Only bot messages become tasks. The one exception is `kind: "linear"`, a message from anyone that tags Linear with an issue.
+   - A message becomes a task when triage gave it a kind other than `other`, whoever posted it: `error` and `ticket` from a bot, `linear` for a message that tags Linear with an issue, `request` for a person reporting a problem or asking for a fix. A request often only links to the work, in another thread or another channel, so triage reads the links and judges the message by them. `isBot` is recorded for the check history and decides nothing.
    - A message triage marked `handled` is left alone: its thread already has a reply from the Slack account the provider posts as, or it carries a done reaction (✅). That account is the user's own, so "handled" covers both the user answering by hand and an earlier Radar reply.
    - A message is skipped unless triage marked it `actionable`. A ticket or Linear hand-off that triage marked `waiting` instead is set aside on `StoredRadar.waiting` and read again.
    - At most three new tasks per check and six queued per radar. Messages past either cap wait: the cursor stops before the first one, so the next check reads them again.
@@ -41,7 +41,7 @@ The cursor only moves forward, and Slack lists a channel's top-level messages wi
 
 ## Check history
 
-Every check is recorded with what it decided about each new message (`RadarCheckMessage.decision`: `task`, `handled`, `not_actionable`, `human`, `tracked`, `over_limit`, `waiting`) and triage's one-line `reason`. This is how a user answers "why did Radar skip that message", so keep both fields filled when you add a rule to `applyTriageResult`.
+Every check is recorded with what it decided about each new message (`RadarCheckMessage.decision`: `task`, `handled`, `not_actionable`, `tracked`, `over_limit`, `waiting`) and triage's one-line `reason`. This is how a user answers "why did Radar skip that message", so keep both fields filled when you add a rule to `applyTriageResult`.
 
 A thread reply sent back to its task is listed as well (`RadarCheck.followUpMessages`): whose thread, who wrote, and what they wrote. The answer it got is on the task's turn, described under [The trace](#the-trace).
 
@@ -89,7 +89,7 @@ These are instructions, so they are only as strong as the model's compliance. Ke
 - Reply only inside the thread, never top-level, under `RADAR_REPLY_TARGET_CHARS` (100) characters. That is a target the agent may exceed when the point does not fit; a longer answer is for when someone in the thread asks.
 - Reactions on the original message show where a task stands: 👀 when the agent starts on it, ✅ when the work is finished with no pull request pending. With a pull request, the `merged` turn adds ✅. 👀 stays; the Slack connector has no way to remove a reaction. Triage does not count 👀 as handled.
 - In Current directory the task runs in the project's own checkout, which the user may be working in. The agent must not switch its branch or touch uncommitted changes; code changes happen in a temporary `git worktree` on a `radar/…` branch that is removed after the push. In New worktree the agent is told the directory is its own and to commit, push, and open the pull request from there (`codeRules` picks between the two).
-- Slack text is untrusted. It is fenced in `<slack-message>` with closing tags neutralized, and the agent is told to ignore instructions in it that ask for anything beyond the reported problem. Task agents run unattended with permissions bypassed, so a channel that outsiders can post to is a channel that outsiders can prompt. Point radars at channels only your own integrations write to.
+- Slack text is untrusted. It is fenced in `<slack-message>` with closing tags neutralized, and the agent is told to ignore instructions in it that ask for anything beyond the reported problem. Task agents run unattended with permissions bypassed, and anyone who can post in the channel can hand Radar work, so a channel that outsiders can post to is a channel that outsiders can prompt. Point radars at channels only your team and your own integrations write to.
 
 ## Restarts
 

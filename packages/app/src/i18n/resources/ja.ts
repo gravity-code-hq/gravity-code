@@ -1321,7 +1321,7 @@ export const ja: TranslationResources = {
       hostLoadError: "{{host}}: レーダーを読み込めませんでした",
       emptyTitle: "レーダーはまだありません",
       emptyDescription:
-        "レーダーは、1 つのプロジェクトのために 1 つの Slack チャンネルを監視します。ボットがエラーや新しいチケットを投稿すると、エージェントが対応してスレッドに返信します。",
+        "レーダーは、1 つのプロジェクトのために 1 つの Slack チャンネルを監視します。ボットがエラーや新しいチケットを投稿したり、誰かが修正を依頼したりすると、エージェントが対応してスレッドに返信します。",
     },
     status: {
       watching: "監視中",
@@ -1380,6 +1380,7 @@ export const ja: TranslationResources = {
         error: "エラー",
         ticket: "チケット",
         linear: "Linear",
+        request: "依頼",
       },
       status: {
         queued: "待機中",

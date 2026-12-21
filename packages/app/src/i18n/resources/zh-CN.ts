@@ -1294,7 +1294,7 @@ export const zhCN: TranslationResources = {
       hostLoadError: "{{host}}：无法加载雷达",
       emptyTitle: "暂无雷达",
       emptyDescription:
-        "一个雷达为一个项目监视一个 Slack 频道。当机器人发布错误或新工单时，Agent 会接手处理并在消息串中回复。",
+        "一个雷达为一个项目监视一个 Slack 频道。当机器人发布错误或新工单，或有人请求修复时，Agent 会接手处理并在消息串中回复。",
     },
     status: {
       watching: "监视中",
@@ -1351,6 +1351,7 @@ export const zhCN: TranslationResources = {
         error: "错误",
         ticket: "工单",
         linear: "Linear",
+        request: "请求",
       },
       status: {
         queued: "排队中",

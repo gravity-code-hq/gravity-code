@@ -1315,7 +1315,7 @@ export const ko: TranslationResources = {
       hostLoadError: "{{host}}: 레이더를 불러올 수 없습니다",
       emptyTitle: "아직 레이더가 없습니다",
       emptyDescription:
-        "레이더는 프로젝트 하나를 위해 Slack 채널 하나를 지켜봅니다. 봇이 오류나 새 티켓을 올리면 에이전트가 맡아 스레드에 답글을 남깁니다.",
+        "레이더는 프로젝트 하나를 위해 Slack 채널 하나를 지켜봅니다. 봇이 오류나 새 티켓을 올리거나 누군가 수정을 요청하면 에이전트가 맡아 스레드에 답글을 남깁니다.",
     },
     status: {
       watching: "감시 중",
@@ -1373,6 +1373,7 @@ export const ko: TranslationResources = {
         error: "오류",
         ticket: "티켓",
         linear: "Linear",
+        request: "요청",
       },
       status: {
         queued: "대기 중",

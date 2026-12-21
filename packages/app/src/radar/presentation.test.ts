@@ -173,6 +173,7 @@ describe("badges and kind labels", () => {
   it("knows today's kinds and returns null for one a newer daemon added", () => {
     expect(radarTaskKindLabelKey("error")).toBe("radar.task.kind.error");
     expect(radarTaskKindLabelKey("linear")).toBe("radar.task.kind.linear");
+    expect(radarTaskKindLabelKey("request")).toBe("radar.task.kind.request");
     expect(radarTaskKindLabelKey("incident")).toBeNull();
   });
 });

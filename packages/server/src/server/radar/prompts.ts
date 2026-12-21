@@ -22,7 +22,7 @@ export const RadarTriageSchema = z.object({
       threadTs: z.string().nullable(),
       author: z.string().nullable(),
       isBot: z.boolean(),
-      kind: z.enum(["error", "ticket", "linear", "other"]),
+      kind: z.enum(["error", "ticket", "linear", "request", "other"]),
       /** Its thread already has a reply from the acting Slack account, or it carries a done reaction. */
       handled: z.boolean(),
       actionable: z.boolean(),
@@ -127,7 +127,7 @@ function revisitSteps(revisit: RadarTriageRevisit): string[] {
   return [
     "4. Waiting messages. Each one below is at or before the cursor and was set aside earlier for the reason given. Read its thread again, and the ticket it points to, as they are now. Report each one under messages again with its own ts, classified by the rules in step 2: actionable true when what was missing is there now, waiting true when it is still missing, both false when it is no longer work (cancelled, resolved, or handled by someone).",
     ...waiting,
-    `5. Older threads. Skip this step when step 1 stopped at 30 messages. Otherwise read the channel's top-level messages with ts greater than ${revisit.windowTs} up to the cursor. The listing shows each thread's reply count and the time of its latest reply. Read every thread whose latest reply is newer than ts ${revisit.repliesSinceTs} (${slackTsToIso(revisit.repliesSinceTs)}; the listing may show local time, so convert), except known threads and the threads of waiting messages. Report at most one reply per thread under messages: the newest reply after that ts that is itself kind error, ticket, or linear by the rules in step 2, such as someone tagging the Linear app inside the thread, the Linear app posting the issue it created, or a bot posting a new error. Set ts to the reply's own ts and threadTs to the thread root. Report nothing for a thread whose new replies are only conversation or come from the Slack account your tools post as.`,
+    `5. Older threads. Skip this step when step 1 stopped at 30 messages. Otherwise read the channel's top-level messages with ts greater than ${revisit.windowTs} up to the cursor. The listing shows each thread's reply count and the time of its latest reply. Read every thread whose latest reply is newer than ts ${revisit.repliesSinceTs} (${slackTsToIso(revisit.repliesSinceTs)}; the listing may show local time, so convert), except known threads and the threads of waiting messages. Report at most one reply per thread under messages: the newest reply after that ts that is itself kind error, ticket, linear, or request by the rules in step 2, such as someone tagging the Linear app inside the thread, the Linear app posting the issue it created, a bot posting a new error, or a person asking for a fix. Set ts to the reply's own ts and threadTs to the thread root. Report nothing for a thread whose new replies are only conversation or come from the Slack account your tools post as.`,
   ];
 }
 
@@ -158,10 +158,11 @@ export function buildTriagePrompt(
     '   - kind "error": a bot or alerting integration reports an error, exception, failed job, or incident.',
     '   - kind "ticket": a bot announces a new engineering ticket, issue, or bug report (Linear, Jira, GitHub, a support tool). A notice that the product received or processed a customer record (a new case, order, signup, or review) is "other": it is the product working, not work for an engineer.',
     '   - kind "linear": a message from anyone that tags the Linear app (for example "@Linear create a ticket for …") or carries a Linear issue link or attached issue. The issue itself is usually in the Linear app\'s reply inside that message\'s thread, so read the thread and put the issue identifier and link in text when you find them. It is actionable when the issue asks for a change an engineer could make in the repository, even if Linear has not replied yet.',
+    '   - kind "request": a person reports a problem (a bug, an error they hit or pasted, something broken for a customer) or asks for a fix, a change, or an investigation, and none of the kinds above fit. It does not have to address anyone, name a ticket, or say more than where the work is: often it only links to another Slack message or thread, in this channel or another one, or to a ticket. Read what it links to with the tools you have and judge the message by that. Say in summary what the work is, not that links were posted. A question between colleagues, a status update, a decision, a plan, or chatter is "other".',
     '   - kind "other": anything else.',
     "   - isBot: true when an app, bot, integration, or workflow posted it instead of a person.",
     "   - actionable: true only when an engineer working in the repository could do something useful about it now. False for recovered or resolved notices, successful deploys, repeats of an error already in this batch or in a known thread below, chatter, and noise. When unsure, false. For a ticket, read the ticket itself as it is now when you have tools for its tracker (description, attachments, comments): detail is often added there after the Slack message was posted.",
-    "   - waiting: true only for a ticket or Linear hand-off that is real work for this repository but cannot start yet because detail is missing: the ticket is still empty, the detail sits somewhere you cannot read, or someone said more is coming. Radar reads it again later. The detail does not have to be complete: once the ticket carries the description or files it was missing, it is actionable, and the agent that takes it reads the rest. False when actionable is true, and false for noise, chatter, resolved notices, and repeats.",
+    "   - waiting: true only for a ticket, Linear hand-off, or request that is real work for this repository but cannot start yet because detail is missing: the ticket is still empty, the detail sits somewhere you cannot read, or someone said more is coming. Radar reads it again later. The detail does not have to be complete: once the ticket carries the description or files it was missing, it is actionable, and the agent that takes it reads the rest. False when actionable is true, and false for noise, chatter, resolved notices, and repeats.",
     "   - handled: true when the message is already dealt with: its thread has a reply, newer than the message itself, from the Slack account your tools post as (work out which account that is once), or it carries a done reaction such as white_check_mark or heavy_check_mark. An eyes reaction alone means someone is looking, not that it is done. Otherwise false. Read the thread of every message you would mark actionable before you answer this.",
     "   - reason: one short phrase saying why it is or is not actionable, or how it was already handled. The person who set this up reads it to learn why a message was skipped.",
     "   - summary: one line, under 100 characters. text: the message text, trimmed to 1500 characters.",
@@ -234,6 +235,13 @@ function kindSteps(kind: string): string[] {
       "4. Read the ticket itself. When someone tagged the Linear app, the issue it created is in Linear's reply in the thread. For a Linear issue use your Linear tools to read its description and comments.",
       "5. If the ticket is clear enough to implement in this repository, implement it and open a pull request. If it is not, say in one line what is missing.",
       "6. When the ticket is a Linear issue, add a short comment on it with what you did and the pull request link.",
+    ];
+  }
+  if (kind === "request") {
+    return [
+      "4. Work out what is being asked. The message may only point at the work: read every Slack message, thread, and ticket it links to, in this channel or another one. For a Linear issue use your Linear tools to read its description and comments. Linked threads are for reading only; your reply goes in the thread named under Slack rules.",
+      "5. If the request is clear enough to act on in this repository, do the work and open a pull request. When it names several problems, cover each one. If it is not clear enough, say in one line what is missing.",
+      "6. When the request points to a Linear issue, add a short comment on it with what you did and the pull request link.",
     ];
   }
   return [

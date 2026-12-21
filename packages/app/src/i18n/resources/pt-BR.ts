@@ -1336,7 +1336,7 @@ export const ptBR: TranslationResources = {
       hostLoadError: "{{host}}: não foi possível carregar os radares",
       emptyTitle: "Nenhum radar ainda",
       emptyDescription:
-        "Um radar monitora um canal do Slack para um projeto. Quando um bot publica um erro ou um novo ticket, um agente assume e responde na thread.",
+        "Um radar monitora um canal do Slack para um projeto. Quando um bot publica um erro ou um novo ticket, ou alguém pede uma correção, um agente assume e responde na thread.",
     },
     status: {
       watching: "Monitorando",
@@ -1395,6 +1395,7 @@ export const ptBR: TranslationResources = {
         error: "Erro",
         ticket: "Ticket",
         linear: "Linear",
+        request: "Solicitação",
       },
       status: {
         queued: "Na fila",

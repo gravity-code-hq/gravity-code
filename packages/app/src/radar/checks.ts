@@ -34,6 +34,8 @@ const FAILED_STATUS_LABEL_KEYS: Record<string, string> = {
 const DECISION_BADGES: Record<string, { labelKey: string; variant: StatusBadgeVariant }> = {
   task: { labelKey: "radar.checks.decision.task", variant: "success" },
   not_actionable: { labelKey: "radar.checks.decision.notActionable", variant: "muted" },
+  // COMPAT(radarHumanDecision): daemons before v0.8.10 skipped every message
+  // from a person that was not a Linear hand-off. Remove after 2027-06-21.
   human: { labelKey: "radar.checks.decision.human", variant: "muted" },
   tracked: { labelKey: "radar.checks.decision.tracked", variant: "muted" },
   handled: { labelKey: "radar.checks.decision.handled", variant: "muted" },

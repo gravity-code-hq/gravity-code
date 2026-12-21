@@ -1347,7 +1347,7 @@ export const fr: TranslationResources = {
       hostLoadError: "{{host}} : impossible de charger les radars",
       emptyTitle: "Aucun radar pour l'instant",
       emptyDescription:
-        "Un radar surveille un canal Slack pour un projet. Quand un bot publie une erreur ou un nouveau ticket, un agent s'en charge et répond dans le fil.",
+        "Un radar surveille un canal Slack pour un projet. Quand un bot publie une erreur ou un nouveau ticket, ou que quelqu'un demande un correctif, un agent s'en charge et répond dans le fil.",
     },
     status: {
       watching: "En surveillance",
@@ -1406,6 +1406,7 @@ export const fr: TranslationResources = {
         error: "Erreur",
         ticket: "Ticket",
         linear: "Linear",
+        request: "Demande",
       },
       status: {
         queued: "En attente",

@@ -1304,7 +1304,7 @@ export const ar: TranslationResources = {
       hostLoadError: "{{host}}: تعذّر تحميل الرادارات",
       emptyTitle: "لا توجد رادارات بعد",
       emptyDescription:
-        "يراقب الرادار قناة Slack واحدة لمشروع واحد. عندما ينشر بوت خطأً أو تذكرة جديدة، يتولاها وكيل ويرد في سلسلة الرسائل.",
+        "يراقب الرادار قناة Slack واحدة لمشروع واحد. عندما ينشر بوت خطأً أو تذكرة جديدة، أو يطلب أحدهم إصلاحًا، يتولاها وكيل ويرد في سلسلة الرسائل.",
     },
     status: {
       watching: "يراقب",
@@ -1362,6 +1362,7 @@ export const ar: TranslationResources = {
         error: "خطأ",
         ticket: "تذكرة",
         linear: "Linear",
+        request: "طلب",
       },
       status: {
         queued: "في الانتظار",

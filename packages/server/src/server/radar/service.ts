@@ -178,7 +178,6 @@ type MessageVerdict =
   | "handled"
   | "waiting"
   | "not_actionable"
-  | "human"
   | "candidate";
 
 function threadOf(message: TriageMessage): string {
@@ -190,9 +189,8 @@ function judgeMessage(
   origin: MessageOrigin,
   existing: RadarTask | undefined,
 ): MessageVerdict {
-  // Bots only, except a message that hands Radar a Linear issue.
-  const fromWorkSource = message.isBot || message.kind === "linear";
-  const isWork = message.kind !== "other" && fromWorkSource;
+  // Who posted it does not matter: a person's request is work like a bot's alert.
+  const isWork = message.kind !== "other";
   if (existing) {
     // A thread whose task stopped short got the work or the detail it lacked.
     const stalled = existing.status === "skipped" || existing.status === "failed";
@@ -207,10 +205,7 @@ function judgeMessage(
   if (!message.actionable) {
     return message.waiting && isWork ? "waiting" : "not_actionable";
   }
-  if (message.kind === "other") {
-    return "not_actionable";
-  }
-  return fromWorkSource ? "candidate" : "human";
+  return isWork ? "candidate" : "not_actionable";
 }
 
 /** The same conversation takes the reply when the task has one. */

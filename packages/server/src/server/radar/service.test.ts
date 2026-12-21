@@ -194,19 +194,26 @@ describe("RadarService", () => {
     });
   });
 
-  test("ignores human messages unless they hand over a Linear issue", async () => {
+  test("a person's message becomes a task when it asks for work, not when it is chatter", async () => {
     const radar = await createRadar();
+    const fromDana = { isBot: false, author: "Dana" };
     triageResults.push(
       triageResult({
         messages: [
-          message({ ts: tsAfter(10), isBot: false, author: "Dana", summary: "Prod looks down?" }),
+          message({ ...fromDana, ts: tsAfter(10), kind: "other", summary: "Lunch?" }),
           message({
+            ...fromDana,
             ts: tsAfter(20),
-            isBot: false,
-            author: "Dana",
+            kind: "request",
+            summary: "Fix the blank graphs in the two linked threads",
+          }),
+          message({
+            ...fromDana,
+            ts: tsAfter(30),
             kind: "linear",
             summary: "ENG-42 Fix checkout total",
           }),
+          message({ ...fromDana, ts: tsAfter(40), summary: "Pasted a stack trace from checkout" }),
         ],
       }),
     );
@@ -214,7 +221,14 @@ describe("RadarService", () => {
     await service.check(radar.id);
 
     const checked = await onlyRadar();
-    expect(checked.tasks.map((task) => task.summary)).toEqual(["ENG-42 Fix checkout total"]);
+    expect(checked.tasks.map((task) => [task.kind, task.summary])).toEqual([
+      ["request", "Fix the blank graphs in the two linked threads"],
+      ["linear", "ENG-42 Fix checkout total"],
+      ["error", "Pasted a stack trace from checkout"],
+    ]);
+    expect((await service.listChecks(radar.id))[0].messages.map((entry) => entry.decision)).toEqual(
+      ["not_actionable", "task", "task", "task"],
+    );
   });
 
   test("does not create a second task for a message it already tracks", async () => {
@@ -604,7 +618,13 @@ describe("RadarService", () => {
             reason: "Deploy succeeded, nothing to fix",
             summary: "Deploy finished",
           }),
-          message({ ts: tsAfter(20), isBot: false, author: "Dana", summary: "Is prod down?" }),
+          message({
+            ts: tsAfter(20),
+            isBot: false,
+            author: "Dana",
+            kind: "other",
+            summary: "Is prod down?",
+          }),
           message({ ts: tsAfter(30), summary: "Error A" }),
           message({ ts: tsAfter(40), summary: "Error B" }),
           message({ ts: tsAfter(50), summary: "Error C" }),
@@ -633,7 +653,7 @@ describe("RadarService", () => {
     ).toEqual([
       ["Known again", "tracked", "New exception in production", tasks[0].id],
       ["Deploy finished", "not_actionable", "Deploy succeeded, nothing to fix", null],
-      ["Is prod down?", "human", "New exception in production", null],
+      ["Is prod down?", "not_actionable", "New exception in production", null],
       ["Error A", "task", "New exception in production", tasks[1].id],
       ["Error B", "task", "New exception in production", tasks[2].id],
       ["Error C", "task", "New exception in production", tasks[3].id],
@@ -859,10 +879,10 @@ describe("RadarService", () => {
       expect((await onlyRadar()).waiting).toEqual([]);
     });
 
-    test("chatter from a person never waits", async () => {
+    test("chatter never waits", async () => {
       const radar = await createRadar();
       triageResults.push(
-        triageResult({ messages: [emptyTicket({ kind: "error", summary: "Is prod down?" })] }),
+        triageResult({ messages: [emptyTicket({ kind: "other", summary: "Is prod down?" })] }),
       );
       await service.check(radar.id);
 

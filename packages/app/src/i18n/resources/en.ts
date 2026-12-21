@@ -1316,7 +1316,7 @@ export const en = {
       hostLoadError: "{{host}}: Could not load radars",
       emptyTitle: "No radars yet",
       emptyDescription:
-        "A radar watches one Slack channel for one project. When a bot posts an error or a new ticket, an agent picks it up and replies in the thread.",
+        "A radar watches one Slack channel for one project. When a bot posts an error or a new ticket, or someone asks for a fix, an agent picks it up and replies in the thread.",
     },
     status: {
       watching: "Watching",
@@ -1374,6 +1374,7 @@ export const en = {
         error: "Error",
         ticket: "Ticket",
         linear: "Linear",
+        request: "Request",
       },
       status: {
         queued: "Queued",
