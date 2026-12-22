@@ -12,7 +12,7 @@ function expandHomeDir(input: string): string {
 }
 
 export function resolveGravityHome(env: NodeJS.ProcessEnv = process.env): string {
-  const raw = env.GRAVITY_HOME ?? "~/.gravity";
-  const resolved = path.resolve(expandHomeDir(raw));
-  return resolved;
+  // A blank value counts as unset: path.resolve("") is the working directory.
+  const configured = env.GRAVITY_HOME?.trim() ? env.GRAVITY_HOME : "~/.gravity";
+  return path.resolve(expandHomeDir(configured));
 }
