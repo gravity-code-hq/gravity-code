@@ -6,6 +6,7 @@ import { resolveGravityHome } from "./gravity-home.js";
 import { createRootLogger } from "./logger.js";
 import type { DaemonLifecycleIntent } from "./bootstrap.js";
 import { getProcessDiagnostics } from "./process-diagnostics.js";
+import { startThreadpoolAndDropDefaultSize } from "./daemon-threadpool.js";
 
 process.title = "Gravity Daemon";
 
@@ -129,6 +130,8 @@ function applyCliFlagOverrides(config: ReturnType<typeof loadConfig>): void {
 }
 
 async function main() {
+  // First, so nothing spawns or copies process.env while Gravity's size is still in it.
+  await startThreadpoolAndDropDefaultSize();
   const { gravityHome, logger, config } = bootstrapFromEnvironment();
   let daemon: Awaited<ReturnType<typeof createGravityDaemon>> | null = null;
   let shutdownPromise: Promise<number> | null = null;
