@@ -4509,7 +4509,8 @@ export class CodexAppServerAgentSession implements AgentSession {
       }
       await this.connect();
       this.appliedContextBudget = contextBudget;
-      if (!this.client) {
+      const client = this.client;
+      if (!client) {
         throw new Error("Codex client not initialized");
       }
 
@@ -4552,7 +4553,7 @@ export class CodexAppServerAgentSession implements AgentSession {
       if (pendingStart.cancelRequested) {
         throw new Error("Codex turn start was interrupted before reaching Codex");
       }
-      await this.client.request("turn/start", turnStart.params, TURN_START_TIMEOUT_MS);
+      await client.request("turn/start", turnStart.params, TURN_START_TIMEOUT_MS);
       return { turnId };
     } catch (error) {
       this.pendingForegroundTurnIdentification?.resolve(null);
