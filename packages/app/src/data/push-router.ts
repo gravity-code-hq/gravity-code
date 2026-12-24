@@ -13,9 +13,9 @@ import { daemonPairingOfferQueryKey } from "@/data/daemon-pairing";
 import { type ProviderSnapshotCache } from "@/data/provider-snapshot-cache";
 import {
   normalizeProvidersSnapshotCwd,
-  fetchProvidersSnapshot,
   providersSnapshotQueryKey,
   providersSnapshotQueryRoot,
+  replaceProvidersSnapshotFetch,
 } from "@/data/providers-snapshot";
 
 type ProvidersSnapshotUpdateMessage = Extract<
@@ -187,24 +187,7 @@ export async function applyProvidersSnapshotUpdate(input: {
   const cwd = normalizeProvidersSnapshotCwd(snapshot.cwd);
   const queryKey = providersSnapshotQueryKey(input.serverId, cwd);
   const previous = input.queryClient.getQueryData<{ snapshotHash?: string }>(queryKey);
-  let announcement: typeof snapshot | undefined = snapshot;
-  void input.queryClient.cancelQueries({ queryKey, exact: true });
-  await input.queryClient.fetchQuery({
-    queryKey,
-    staleTime: 0,
-    structuralSharing: false,
-    retry: false,
-    queryFn: ({ signal }) => {
-      const incoming = announcement;
-      announcement = undefined;
-      return fetchProvidersSnapshot({
-        ...input,
-        cwd,
-        snapshot: incoming,
-        signal,
-      });
-    },
-  });
+  await replaceProvidersSnapshotFetch({ ...input, cwd, announcement: snapshot });
   if (!snapshot.snapshotHash || previous?.snapshotHash !== snapshot.snapshotHash) {
     void input.queryClient.invalidateQueries({
       queryKey: agentCommandsQueryRoot(input.serverId),
