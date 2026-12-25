@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { ToolCallDetail } from "../../agent-sdk-types.js";
 import { nonEmptyString, truncateDiffText } from "../tool-call-mapper-utils.js";
 import {
+  type ParsedToolSearchInput,
   ToolEditInputSchema,
   ToolEditOutputSchema,
   ToolGrepOutputSchema,
@@ -168,6 +169,16 @@ function formatLogEntry(value: unknown): string | undefined {
   }
 }
 
+// OpenCode clients get only the text the model reads, and its layout differs by OpenCode version and
+// search service. Page text in it can contain linked headings of its own, so it is kept as printed
+// instead of being read back into `webResults`.
+function toOpencodeWebSearchDetail(
+  input: ParsedToolSearchInput | null,
+  output: unknown,
+): ToolCallDetail | undefined {
+  return toSearchToolDetail({ input, output: readOutputText(output), toolName: "web_search" });
+}
+
 function extractOpenCodeTaskSessionId(value: unknown): string | undefined {
   const text = readOutputText(value);
   if (text) {
@@ -326,8 +337,17 @@ const OpencodeKnownToolDetailSchema = z.union([
       toolName: "glob",
     });
   }),
-  toolDetailBranchByToolName("web_search", ToolSearchInputSchema, z.unknown(), (input) =>
-    toSearchToolDetail({ input, toolName: "web_search" }),
+  toolDetailBranchByToolName(
+    "websearch",
+    ToolSearchInputSchema,
+    z.unknown(),
+    toOpencodeWebSearchDetail,
+  ),
+  toolDetailBranchByToolName(
+    "web_search",
+    ToolSearchInputSchema,
+    z.unknown(),
+    toOpencodeWebSearchDetail,
   ),
   toolDetailBranchByToolName(
     "skill",
