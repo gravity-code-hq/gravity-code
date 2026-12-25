@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough, Readable, Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   AgentSideConnection,
   ClientSideConnection,
@@ -5412,4 +5412,66 @@ describe("ACPAgentSession after its provider process exits", () => {
       }),
     ]);
   }, 10_000);
+});
+
+describe("ACPAgentSession.readTextFile", () => {
+  let tempDir: string;
+
+  beforeEach(async () => {
+    tempDir = await mkdtemp(path.join(tmpdir(), "gravity-acp-read-"));
+  });
+
+  afterEach(async () => {
+    await rm(tempDir, { recursive: true, force: true });
+  });
+
+  function referenceRead(raw: string, line?: number | null, limit?: number | null): string {
+    if (!line && !limit) return raw;
+    const lines = raw.split(/\r?\n/);
+    const start = Math.max((line ?? 1) - 1, 0);
+    const end = limit ? start + limit : undefined;
+    return lines.slice(start, end).join("\n");
+  }
+
+  test("matches split(/\\r?\\n/) across CRLF and multi-byte UTF-8 64 KiB chunk boundaries", async () => {
+    const session = createSession();
+    const chunkSize = 64 * 1024;
+    // Place \r at byte 65535 and \n at byte 65536 (exact 64 KiB chunk boundary).
+    const crlfBoundary = `${"a".repeat(chunkSize - 1)}\r\nline-after-crlf\r\nthird-line\n`;
+    // Place a 4-byte UTF-8 emoji straddling byte 65536 (2 bytes before, 2 bytes after).
+    const utf8Boundary = `${"b".repeat(chunkSize - 2)}🚀\nnext-utf8-line\r\nlast-line`;
+    const trickyControls = "first\r\rsecond\r\n\r\nthird\r\r\nfourth\n";
+
+    const cases = [
+      { name: "crlf-boundary", raw: crlfBoundary },
+      { name: "utf8-boundary", raw: utf8Boundary },
+      { name: "tricky-controls", raw: trickyControls },
+      { name: "empty", raw: "" },
+      { name: "trailing-nl", raw: "one\ntwo\n" },
+    ];
+
+    const windows: Array<{ line?: number; limit?: number }> = [
+      {},
+      { line: 1, limit: 1 },
+      { line: 1, limit: 2 },
+      { line: 1, limit: 3 },
+      { line: 2, limit: 1 },
+      { line: 2, limit: 5 },
+      { line: 3, limit: 2 },
+      { line: 10, limit: 2 },
+      { line: 0, limit: 2 },
+      { line: 2 },
+      { line: 1, limit: 0 },
+      { line: 1, limit: -1 },
+    ];
+
+    for (const { name, raw } of cases) {
+      const filePath = path.join(tempDir, `${name}.txt`);
+      await writeFile(filePath, raw, "utf8");
+      for (const win of windows) {
+        const actual = await session.readTextFile({ path: filePath, ...win });
+        expect(actual).toEqual({ content: referenceRead(raw, win.line, win.limit) });
+      }
+    }
+  });
 });
