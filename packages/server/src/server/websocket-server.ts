@@ -1,5 +1,6 @@
 import { stat } from "node:fs/promises";
 import type { CreationSnapshot } from "@gravity/protocol/messages";
+import { getErrorMessage } from "@gravity/protocol/error-utils";
 import { CreationService } from "./creation/index.js";
 import { MessageReceipts } from "./message-receipts/index.js";
 import { WebSocket, WebSocketServer } from "ws";
@@ -1201,6 +1202,7 @@ export class VoiceAssistantWebSocketServer {
       payload = JSON.stringify(message);
     } catch (err) {
       this.logger.warn({ err }, "ws_serialize_failed");
+      this.answerUnserializableReply(writableSockets, message, err);
       return;
     }
 
@@ -1208,6 +1210,32 @@ export class VoiceAssistantWebSocketServer {
     for (const ws of writableSockets) {
       this.sendFrameToClient(ws, payload, payloadBytes, () => {
         this.runtimeMetrics.recordOutboundMessage(message, ws.bufferedAmount);
+      });
+    }
+  }
+
+  // Dropping a reply leaves its caller waiting for the RPC timeout. These sockets were already
+  // admitted for the reply, so the error that replaces it needs no delivery check of its own.
+  private answerUnserializableReply(
+    sockets: WebSocketLike[],
+    message: WSOutboundMessage,
+    cause: unknown,
+  ): void {
+    if (message.type !== "session") return;
+    for (const ws of sockets) {
+      const request = this.sessions.get(ws)?.session.delivery.repliedRequest(message.message);
+      if (!request) continue;
+      const reply = wrapSessionMessage({
+        type: "rpc_error",
+        payload: {
+          ...request,
+          error: `Response could not be serialized: ${getErrorMessage(cause)}`,
+          code: "response_serialization_failed",
+        },
+      });
+      const frame = JSON.stringify(reply);
+      this.sendFrameToClient(ws, frame, outboundFrameByteLength(frame), () => {
+        this.runtimeMetrics.recordOutboundMessage(reply, ws.bufferedAmount);
       });
     }
   }
