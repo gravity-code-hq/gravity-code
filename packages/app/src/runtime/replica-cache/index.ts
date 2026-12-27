@@ -1,7 +1,7 @@
 import { z } from "zod";
 import {
   AgentStatusSchema,
-  AgentTimelineItemPayloadSchema,
+  ToolCallTimelineItemPayloadSchema,
   WorkspaceGitHubRuntimePayloadSchema,
 } from "@gravity/protocol/messages";
 import { AgentProviderSchema } from "@gravity/protocol/provider-manifest";
@@ -159,7 +159,7 @@ const StoredTimelineItemSchema = z.discriminatedUnion("kind", [
     ...TimelineItemBaseShape,
     kind: z.literal("tool_call"),
     provider: AgentProviderSchema,
-    item: AgentTimelineItemPayloadSchema.refine((item) => item.type === "tool_call"),
+    item: ToolCallTimelineItemPayloadSchema,
   }),
   z.strictObject({
     ...TimelineItemBaseShape,
@@ -570,9 +570,6 @@ function deserializeBuiltinTimelineItem(
       };
     case "tool_call": {
       const tool = item.item;
-      if (tool.type !== "tool_call") {
-        throw new Error("Stored tool call contains a non-tool timeline item");
-      }
       return {
         ...base,
         kind: item.kind,
