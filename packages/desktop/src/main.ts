@@ -4,8 +4,6 @@ protectConsoleStreams();
 process.emitWarning = (() => {}) as typeof process.emitWarning;
 
 import log from "electron-log/main";
-log.transports.console.level = "info";
-log.initialize({ spyRendererConsole: true });
 
 import { inheritLoginShellEnv } from "./login-shell-env.js";
 import { installCli } from "./integrations/cli-install/install.js";
@@ -122,6 +120,20 @@ import { AgentNavigationInbox, parseAgentDeepLinkFromArgv } from "./agent-naviga
 import { GRAVITY_PRODUCT_NAME } from "./gravity.js";
 import { closePowerControl, registerPowerControl } from "./power/index.js";
 import { APP_PRIVILEGED_SCHEME, APP_SCHEME, createAppProtocolHandler } from "./app-scheme.js";
+
+let pendingOpenProjectPath = parseOpenProjectPathFromArgv({
+  argv: process.argv,
+  isDefaultApp: process.defaultApp,
+});
+let pendingAgentNavigation = parseAgentDeepLinkFromArgv(process.argv);
+const hasPendingGuiLaunchRequest = Boolean(pendingOpenProjectPath || pendingAgentNavigation);
+const passthroughCliArgs = hasPendingGuiLaunchRequest
+  ? null
+  : parsePassthroughCliArgsFromArgv(process.argv);
+
+// Electron console logs can write to stdout, which belongs to the CLI in passthrough mode.
+log.transports.console.level = passthroughCliArgs === null ? "info" : false;
+log.initialize({ spyRendererConsole: true });
 
 const DEV_SERVER_URL = process.env.EXPO_DEV_URL ?? "http://localhost:8081";
 const GRAVITY_DEBUG = process.env.GRAVITY_DEBUG === "1";
@@ -366,12 +378,6 @@ if (process.platform === "linux") {
     reason: process.env.GRAVITY_DESKTOP_SANDBOX_REASON ?? "Chromium default",
   });
 }
-
-let pendingOpenProjectPath = parseOpenProjectPathFromArgv({
-  argv: process.argv,
-  isDefaultApp: process.defaultApp,
-});
-let pendingAgentNavigation = parseAgentDeepLinkFromArgv(process.argv);
 
 // Each window pulls its own pending open-project path on mount, keyed by
 // webContents id, so deep-linked windows (second-instance launches, the
@@ -924,13 +930,12 @@ function setupSingleInstanceLock(): boolean {
 }
 
 async function runCliPassthroughIfRequested(): Promise<boolean> {
-  const cliArgs = parsePassthroughCliArgsFromArgv(process.argv);
-  if (!cliArgs) {
+  if (!passthroughCliArgs) {
     return false;
   }
 
   try {
-    const exitCode = await runPassthroughCli(cliArgs);
+    const exitCode = await runPassthroughCli(passthroughCliArgs);
     app.exit(exitCode);
   } catch (error) {
     const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
@@ -1049,7 +1054,7 @@ async function bootstrap(): Promise<void> {
 }
 
 void runDesktopStartup({
-  hasPendingGuiLaunchRequest: Boolean(pendingOpenProjectPath || pendingAgentNavigation),
+  hasPendingGuiLaunchRequest,
   runCliPassthroughIfRequested,
   inheritLoginShellEnv,
   bootstrapGui: bootstrap,
