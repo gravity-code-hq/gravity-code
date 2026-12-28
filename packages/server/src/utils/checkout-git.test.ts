@@ -2059,6 +2059,62 @@ const x = 1;
     expect(invalidatedCwds).toEqual([repoDir]);
   });
 
+  it.each(["merge", "rebase"])(
+    "preserves a staged resolution when pulling during an existing %s",
+    async (operation) => {
+      setupRemoteTrackingMain(repoDir, tempDir);
+      const git = (...args: string[]) =>
+        execFileSync("git", ["-c", "commit.gpgsign=false", ...args], {
+          cwd: repoDir,
+          encoding: "utf8",
+          stdio: "pipe",
+        }).trim();
+      const file = join(repoDir, "file.txt");
+      git("checkout", "-b", "topic");
+      writeFileSync(file, "topic\n");
+      git("commit", "-am", "topic");
+      git("checkout", "main");
+      writeFileSync(file, "main\n");
+      git("commit", "-am", "main");
+      expect(() => git(operation, "topic")).toThrow();
+      writeFileSync(file, "manual resolution\n");
+      git("add", "file.txt");
+      const marker = operation === "merge" ? "MERGE_HEAD" : "REBASE_HEAD";
+      const stoppedAt = git("rev-parse", "--verify", marker);
+
+      await expect(pullCurrentBranch(repoDir)).rejects.toThrow(
+        `Finish or abort the current ${operation} before pulling.`,
+      );
+
+      expect(readTextFile(file)).toBe("manual resolution\n");
+      expect(git("show", ":file.txt")).toBe("manual resolution");
+      expect(git("rev-parse", "--verify", marker)).toBe(stoppedAt);
+    },
+  );
+
+  it("names a paused git am session when refusing pull", async () => {
+    setupRemoteTrackingMain(repoDir, tempDir);
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-c", "commit.gpgsign=false", ...args], {
+        cwd: repoDir,
+        encoding: "utf8",
+        stdio: "pipe",
+      });
+    const file = join(repoDir, "file.txt");
+    git("checkout", "-b", "topic");
+    writeFileSync(file, "topic\n");
+    git("commit", "-am", "topic");
+    const patch = join(tempDir, "topic.patch");
+    writeFileSync(patch, git("format-patch", "-1", "--stdout"));
+    git("checkout", "main");
+    writeFileSync(file, "main\n");
+    git("commit", "-am", "main");
+    expect(() => git("am", patch)).toThrow();
+
+    await expect(pullCurrentBranch(repoDir)).rejects.toThrow("Finish or abort the current git am");
+    expect(existsSync(join(repoDir, ".git", "rebase-apply", "applying"))).toBe(true);
+  });
+
   it("aborts pull on merge conflicts and leaves no merge in progress", async () => {
     const remoteDir = join(tempDir, "remote.git");
     execFileSync("git", ["init", "--bare", "-b", "main", remoteDir]);

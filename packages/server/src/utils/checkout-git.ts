@@ -1539,45 +1539,18 @@ async function resolveGitCommonDir(cwd: string, context?: CheckoutContext): Prom
   }
 }
 
-async function abortGitPullConflictState(cwd: string): Promise<void> {
-  const gitDir = await resolveAbsoluteGitDir(cwd);
-  if (!gitDir) {
-    return;
-  }
-
-  const mergeHeadPath = resolve(gitDir, "MERGE_HEAD");
-  const rebaseMergePath = resolve(gitDir, "rebase-merge");
-  const rebaseApplyPath = resolve(gitDir, "rebase-apply");
-
-  if (
-    await access(mergeHeadPath).then(
-      () => true,
-      () => false,
-    )
-  ) {
+async function readPullOperation(gitDir: string): Promise<"merge" | "rebase" | "git am" | null> {
+  // Replaying a merge during a rebase can leave both markers. Abort the enclosing rebase.
+  for (const marker of ["rebase-merge", "rebase-apply/applying", "rebase-apply", "MERGE_HEAD"]) {
     try {
-      await runGitCommand(["merge", "--abort"], { cwd, timeout: 120_000 });
-    } catch {
-      // ignore
+      await access(resolve(gitDir, marker));
+      if (marker === "rebase-apply/applying") return "git am";
+      return marker === "MERGE_HEAD" ? "merge" : "rebase";
+    } catch (error) {
+      if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
     }
   }
-
-  if (
-    (await access(rebaseMergePath).then(
-      () => true,
-      () => false,
-    )) ||
-    (await access(rebaseApplyPath).then(
-      () => true,
-      () => false,
-    ))
-  ) {
-    try {
-      await runGitCommand(["rebase", "--abort"], { cwd, timeout: 120_000 });
-    } catch {
-      // ignore
-    }
-  }
+  return null;
 }
 
 export async function resolveRepositoryDefaultBranch(
@@ -3967,7 +3940,13 @@ async function detectAndThrowMergeFromBaseConflict(
 }
 
 export async function pullCurrentBranch(cwd: string, forgeService?: ForgeService): Promise<void> {
-  await requireGitRepo(cwd);
+  const gitDir = await resolveAbsoluteGitDir(cwd);
+  if (!gitDir) throw new NotGitRepoError(cwd);
+  // Pull failure cleanup must never abort a merge or rebase the user started.
+  const pending = await readPullOperation(gitDir);
+  if (pending) {
+    throw new Error(`Finish or abort the current ${pending} before pulling.`);
+  }
   const currentBranch = await getCurrentBranch(cwd);
   if (!currentBranch || currentBranch === "HEAD") {
     throw new Error("Unable to determine current branch for pull");
@@ -3980,7 +3959,10 @@ export async function pullCurrentBranch(cwd: string, forgeService?: ForgeService
     await runGitCommand(["pull"], { cwd, timeout: 120_000 });
     forgeService?.invalidate({ cwd });
   } catch (error) {
-    await abortGitPullConflictState(cwd);
+    const operation = await readPullOperation(gitDir).catch(() => null);
+    if (operation === "merge" || operation === "rebase") {
+      await runGitCommand([operation, "--abort"], { cwd, timeout: 120_000 }).catch(() => undefined);
+    }
     throw error;
   }
 }
