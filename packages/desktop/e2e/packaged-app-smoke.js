@@ -11,6 +11,7 @@ const { extractFile } = require("@electron/asar");
 const EXECUTABLE_NAME = "Gravity";
 const SMOKE_TIMEOUT_MS = 60_000;
 const EXIT_TIMEOUT_MS = 10_000;
+const DAEMON_STATUS_CALL_TIMEOUT_MS = 10_000;
 const TERMINAL_CAPTURE_ATTEMPTS = 20;
 const TERMINAL_CAPTURE_INTERVAL_MS = 500;
 const REQUIRED_DESKTOP_BRIDGE_KEYS = [
