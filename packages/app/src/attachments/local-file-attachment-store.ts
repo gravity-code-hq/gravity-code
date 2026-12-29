@@ -6,6 +6,7 @@ import {
   type SaveAttachmentInput,
 } from "@/attachments/types";
 import {
+  appendFileName,
   fileUriToPath,
   generateAttachmentId,
   getFileExtensionFromName,
@@ -124,7 +125,7 @@ export function createLocalFileAttachmentStore(params: {
     const fileName = input.fileName ?? null;
     const extension = extensionForAttachment({ fileName, mimeType });
     const createdAt = Date.now();
-    const targetUri = `${baseDirectory}${id}${extension}`;
+    const targetUri = appendFileName(baseDirectory, `${id}${extension}`);
     const storageKey = fileUriToPath(targetUri);
 
     return {
@@ -197,7 +198,7 @@ export function createLocalFileAttachmentStore(params: {
           if (!id || referencedIds.has(id)) {
             return;
           }
-          await fileSystem.delete(`${baseDirectory}${entryName}`, {
+          await fileSystem.delete(appendFileName(baseDirectory, entryName), {
             idempotent: true,
           });
         }),

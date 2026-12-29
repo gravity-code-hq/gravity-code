@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import path from "node:path";
+import { resolveGravityHome } from "@gravity/server";
 import { z } from "zod";
 import { HubCommandError } from "./error.js";
 import { normalizeHubOrigin } from "./origin.js";
@@ -134,12 +134,6 @@ export class PrivateHubCredentialStore implements HubCredentialStore {
       throw credentialStorageError();
     }
   }
-}
-
-function resolveGravityHome(env: Readonly<Record<string, string | undefined>>): string {
-  const configured = env.GRAVITY_HOME ?? "~/.gravity";
-  const expanded = configured === "~" ? homedir() : configured.replace(/^~\//u, `${homedir()}/`);
-  return path.resolve(expanded);
 }
 
 function chmodPrivate(target: string, mode: number): void {

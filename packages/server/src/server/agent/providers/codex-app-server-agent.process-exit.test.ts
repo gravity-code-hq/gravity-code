@@ -102,6 +102,16 @@ test("an active provider crash retains a canceled pending plan", async () => {
   });
 });
 
+function spawnFromQueue(servers: FakeCodexAppServer[]) {
+  return async () => {
+    const server = servers.shift();
+    if (!server) {
+      throw new Error("No fake Codex app-server available");
+    }
+    return server.child;
+  };
+}
+
 class ProcessExitCodexClient extends CodexAppServerAgentClient implements AgentClient {
   constructor(private readonly appServers: FakeCodexAppServer[]) {
     super(logger);
@@ -119,13 +129,7 @@ class ProcessExitCodexClient extends CodexAppServerAgentClient implements AgentC
       config,
       null,
       logger,
-      async () => {
-        const appServer = this.appServers.shift();
-        if (!appServer) {
-          throw new Error("No fake Codex app-server available");
-        }
-        return appServer.child;
-      },
+      spawnFromQueue(this.appServers),
       {},
       false,
       false,

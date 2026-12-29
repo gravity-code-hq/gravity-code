@@ -176,15 +176,7 @@ async function probeDaemonReady(
 ): Promise<boolean> {
   try {
     const { exitCode } = await runGravityCli(
-      {
-        port,
-        wsUrl: `ws://${TEST_DAEMON_HOST}:${port}`,
-        gravityHome,
-        workDir: "",
-        process: null,
-        isReady: false,
-        stop: async () => {},
-      },
+      { gravityHome, workDir: "" },
       ["agent", "ls", "--host", `${TEST_DAEMON_HOST}:${port}`],
       { env },
     );
@@ -346,7 +338,7 @@ export async function startTestDaemon(options?: {
  * to point at the test daemon.
  */
 export async function runGravityCli(
-  ctx: TestDaemonContext,
+  ctx: Pick<TestDaemonContext, "gravityHome" | "workDir">,
   args: string[],
   options?: {
     timeout?: number;

@@ -122,7 +122,20 @@ Gravity uses these paths under the configured OpenAI base URL:
 - `GRAVITY_VOICE_LOCAL_STT_MODEL`, `GRAVITY_VOICE_LOCAL_TTS_MODEL`, local voice STT/TTS model IDs
 - `GRAVITY_DICTATION_LANGUAGE`, dictation STT language (OpenAI STT only; ignored by local Parakeet)
 - `GRAVITY_VOICE_LANGUAGE`, voice mode STT language; falls back to `GRAVITY_DICTATION_LANGUAGE` when unset (OpenAI STT only; ignored by local Parakeet)
+- `GRAVITY_DICTATION_TRANSCRIPTION_PROMPT`, optional OpenAI dictation transcription prompt (including compatible servers). Unset by default; empty or whitespace-only is treated as unset
 - `GRAVITY_VOICE_LOCAL_TTS_SPEAKER_ID`, `GRAVITY_VOICE_LOCAL_TTS_SPEED`, optional local voice TTS tuning
+
+## Transcription Prompt
+
+With the OpenAI provider, including compatible servers, Gravity sends no transcription prompt by default. Whisper-family models use `prompt` as transcript context, so instruction text can distort the transcript or bias its language. Omitting it does not prevent every hallucination on silence or noise.
+
+For OpenAI dictation, set `GRAVITY_DICTATION_TRANSCRIPTION_PROMPT` to send a prompt explicitly, for example to bias toward project vocabulary. An empty or whitespace-only value means no prompt. Local providers ignore this setting, and voice mode never sends a prompt.
+
+Export the hint, then start the Gravity daemon from the same shell.
+
+```bash
+export GRAVITY_DICTATION_TRANSCRIPTION_PROMPT="Vocabulary: Gravity, TypeScript."
+```
 
 ## Operational Notes
 

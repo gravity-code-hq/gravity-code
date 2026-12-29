@@ -1,14 +1,22 @@
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { createCliParseArgv } from "./run";
 import { findMacDesktopApp } from "./commands/open";
+import { runGravityCli } from "../tests/helpers/test-daemon.js";
 
 const runModuleUrl = new URL("./run.ts", import.meta.url).href;
-
 // Runs the CLI in a child process whose stdout pipe has no reader, as when the
 // program that launched it has already closed its end.
 async function runCliWithClosedStdout(
@@ -115,6 +123,42 @@ describe("runCli", () => {
       rmSync(home, { recursive: true, force: true });
     }
   }, 30_000);
+
+  it.each([
+    ["empty", ""],
+    ["whitespace", "   "],
+  ])(
+    "leaves the working directory alone when GRAVITY_HOME is %s",
+    async (_label, gravityHome) => {
+      const root = mkdtempSync(path.join(tmpdir(), "gravity-cli-blank-home-"));
+      const userHome = path.join(root, "user");
+      const workingDirectory = path.join(root, "project");
+      mkdirSync(userHome);
+      mkdirSync(workingDirectory);
+      chmodSync(workingDirectory, 0o755);
+
+      try {
+        // The client ID is written before the connection attempt, so no daemon is needed.
+        // The helper also uses `gravityHome` as the child's HOME.
+        const result = await runGravityCli(
+          { gravityHome: userHome, workDir: workingDirectory },
+          ["ls", "--host", "127.0.0.1:1"],
+          { env: { GRAVITY_HOME: gravityHome }, timeout: 25_000 },
+        );
+
+        expect(existsSync(path.join(userHome, ".gravity", "cli-client-id")), result.stderr).toBe(
+          true,
+        );
+        expect(readdirSync(workingDirectory)).toEqual([]);
+        if (process.platform !== "win32") {
+          expect(statSync(workingDirectory).mode & 0o777).toBe(0o755);
+        }
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
 
   it("classifies existing unknown directories as open-project invocations", () => {
     const root = mkdtempSync(path.join(tmpdir(), "gravity-cli-run-"));

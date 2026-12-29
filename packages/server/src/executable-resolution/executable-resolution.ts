@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
-import { existsSync } from "node:fs";
+import { constants as fsConstants, existsSync } from "node:fs";
+import { access, stat } from "node:fs/promises";
 import { execCommand } from "../utils/spawn.js";
 import { isWindowsCommandScript } from "../utils/windows-command.js";
 import { windowsExecutableResolution } from "./windows.js";
@@ -59,6 +60,19 @@ async function enumerateCandidatesViaLibrary(name: string): Promise<string[]> {
   });
 }
 
+async function isLocalExecutable(candidate: string): Promise<boolean> {
+  try {
+    const info = await stat(candidate);
+    if (!info.isFile()) return false;
+    if (process.platform !== "win32") {
+      await access(candidate, fsConstants.X_OK);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function probeExecutable(
   executablePath: string,
   timeoutMs = PROBE_TIMEOUT_MS,
@@ -72,29 +86,21 @@ export async function probeExecutable(
     });
     return true;
   } catch (error) {
-    return classifyProbeError(error);
+    const err = error as NodeJS.ErrnoException & { killed?: boolean };
+    if (err.killed || typeof err.code === "number") {
+      return true;
+    }
+    // Resource exhaustion can prevent spawning even an installed CLI.
+    switch (err.code) {
+      case "EMFILE":
+      case "ENFILE":
+      case "EAGAIN":
+      case "ENOMEM":
+        return isLocalExecutable(executablePath);
+      default:
+        return false;
+    }
   }
-}
-
-function classifyProbeError(error: unknown): boolean {
-  const err = error as NodeJS.ErrnoException & {
-    killed?: boolean;
-  };
-  if (err.killed) {
-    return true;
-  }
-  if (typeof err.code === "number") {
-    return true;
-  }
-  if (
-    err.code === "ENOENT" ||
-    err.code === "EACCES" ||
-    err.code === "ENOEXEC" ||
-    err.code === "UNKNOWN"
-  ) {
-    return false;
-  }
-  return false;
 }
 
 /**

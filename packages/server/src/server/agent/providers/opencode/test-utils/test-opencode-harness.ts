@@ -146,6 +146,7 @@ export class TestOpenCodeClient {
     | ((parameters: unknown, options: unknown) => Promise<OpenCodeResponse>)
     | null = null;
   questionReplyResponse: OpenCodeResponse = {};
+  questionReplyImplementation: ((parameters: unknown) => Promise<OpenCodeResponse>) | null = null;
   sessionAbortResponse: OpenCodeResponse = {};
   sessionAbortImplementation: ((parameters: unknown) => Promise<OpenCodeResponse>) | null = null;
   sessionCommandError: unknown = null;
@@ -280,7 +281,9 @@ export class TestOpenCodeClient {
         },
         reply: async (parameters: unknown) => {
           this.calls.questionReply.push(parameters);
-          return this.questionReplyResponse;
+          return this.questionReplyImplementation
+            ? await this.questionReplyImplementation(parameters)
+            : this.questionReplyResponse;
         },
       },
       session: {

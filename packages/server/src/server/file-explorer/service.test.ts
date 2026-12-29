@@ -19,6 +19,7 @@ import {
   deleteExplorerEntry,
   duplicateExplorerEntry,
   getExplorerFileVersion,
+  listDirectoryEntries,
   readExplorerFile,
   renameExplorerEntry,
   streamExplorerFile,
@@ -385,6 +386,20 @@ describe("file explorer service", () => {
           relativePath: "~/some/file.txt",
         }),
       ).rejects.toThrow("Access outside of workspace is not allowed");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("omits a literal ~ entry, whose listed path means the home directory", async () => {
+    const root = await createTempDir("gravity-file-explorer-");
+    try {
+      await mkdir(path.join(root, "~"));
+      await writeFile(path.join(root, "notes.txt"), "notes");
+
+      const listing = await listDirectoryEntries({ root });
+
+      expect(listing.entries.map((entry) => entry.path)).toEqual(["notes.txt"]);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

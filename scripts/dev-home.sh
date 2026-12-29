@@ -96,7 +96,8 @@ resolve_dev_daemon_endpoint() {
 }
 
 configure_dev_gravity_home() {
-  if [ -n "${GRAVITY_HOME:-}" ]; then
+  # A blank value counts as unset, as it does in the daemon's home resolver.
+  if [[ "${GRAVITY_HOME:-}" =~ [^[:space:]] ]]; then
     export GRAVITY_HOME
     if [ -n "${GRAVITY_DEV_SEED_HOME:-}" ]; then
       seed_worktree_gravity_home "$GRAVITY_HOME"

@@ -32,6 +32,11 @@
       "types": "./dist/server/utils/spawn.d.ts",
       "source": "./src/utils/spawn.ts",
       "default": "./dist/server/utils/spawn.js"
+    },
+    "./compile-cache": {
+      "types": "./dist/server/server/compile-cache.d.ts",
+      "source": "./src/server/compile-cache.ts",
+      "default": "./dist/server/server/compile-cache.js"
     }
   },
   "publishConfig": {

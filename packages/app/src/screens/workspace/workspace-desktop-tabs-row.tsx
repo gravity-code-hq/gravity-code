@@ -50,6 +50,7 @@ import { buttonControlHeight } from "@/components/ui/control-geometry";
 import type { ShortcutKey } from "@/utils/format-shortcut";
 import { Shortcut } from "@/components/ui/shortcut";
 import { useWorkspaceTabLayout } from "@/screens/workspace/use-workspace-tab-layout";
+import { usePruneStaleTabKeys } from "./tab-map-pruning";
 import { retainWorkspaceTabMeasuredWidth } from "@/screens/workspace/workspace-tab-layout";
 import {
   WorkspaceTabPresentationResolver,
@@ -957,19 +958,7 @@ export function WorkspaceDesktopTabsRow(props: WorkspaceDesktopTabsRowProps) {
     () => new Set(props.tabs.map((item) => item.tab.key)),
     [props.tabs],
   );
-  useEffect(() => {
-    setPresentations((current) => {
-      const removedKeys = [...current.keys()].filter((key) => !currentTabKeys.has(key));
-      if (removedKeys.length === 0) {
-        return current;
-      }
-      const next = new Map(current);
-      for (const key of removedKeys) {
-        next.delete(key);
-      }
-      return next;
-    });
-  }, [currentTabKeys]);
+  usePruneStaleTabKeys(presentations, setPresentations, currentTabKeys);
   const resolvedTabs = useMemo(
     () =>
       props.tabs.flatMap((item) => {
@@ -1115,19 +1104,7 @@ function ResolvedWorkspaceDesktopTabsRow({
   );
   const tabLabelSignature = useMemo(() => workspaceTabLabelSignature(tabLabels), [tabLabels]);
   const currentTabLabelKeys = useMemo(() => new Set(tabLabels.map(({ key }) => key)), [tabLabels]);
-  useEffect(() => {
-    setLabelMeasurements((current) => {
-      const removedKeys = [...current.keys()].filter((key) => !currentTabLabelKeys.has(key));
-      if (removedKeys.length === 0) {
-        return current;
-      }
-      const next = new Map(current);
-      for (const key of removedKeys) {
-        next.delete(key);
-      }
-      return next;
-    });
-  }, [currentTabLabelKeys]);
+  usePruneStaleTabKeys(labelMeasurements, setLabelMeasurements, currentTabLabelKeys);
   const publishMeasuredTrack = useCallback(() => {
     if (tabsContainerWidth <= 0) {
       return;

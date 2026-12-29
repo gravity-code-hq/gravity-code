@@ -6,7 +6,12 @@ import type {
 import type { ScheduleSummary } from "@gravity/protocol/schedule/types";
 import type { FormPreferences } from "@/create-agent-preferences/preferences";
 import { describe, expect, it } from "vitest";
-import { buildProjectOptionId, type ScheduleProjectTarget } from "./schedule-project-targets";
+import { buildProjects } from "@/utils/projects";
+import {
+  buildScheduleProjectTargets,
+  buildProjectOptionId,
+  type ScheduleProjectTarget,
+} from "./schedule-project-targets";
 import { openScheduleForm, type ScheduleFormSnapshot } from "./schedule-form-model";
 
 type TestSchedule = ScheduleSummary & { serverId: string; serverName: string };
@@ -388,6 +393,36 @@ describe("schedule form model", () => {
       showThinkingField: true,
       showModeField: true,
     });
+  });
+
+  it("offers isolation for a Git project before any workspace is opened", () => {
+    const { projects } = buildProjects({
+      hosts: [
+        {
+          serverId: "host-a",
+          serverName: "Host A",
+          isOnline: true,
+          projects: [
+            {
+              projectId: "repo",
+              projectKey: null,
+              projectDisplayName: "Repo",
+              projectCustomName: null,
+              projectRootPath: "/tmp/repo",
+              projectKind: "git",
+            },
+          ],
+          workspaces: [],
+        },
+      ],
+    });
+    const projectTargets = buildScheduleProjectTargets(projects);
+    const form = open({
+      mode: "create",
+      defaults: { serverId: "host-a", projectTargets, preferences: {} },
+    });
+    form.setProject(projectTargets[0]!.optionId, { label: "Repo" });
+    expect(form.getState().canUseWorktreeIsolation).toBe(true);
   });
 
   it("only submits isolation when the host supports workspace multiplicity", () => {

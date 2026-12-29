@@ -90,6 +90,17 @@ export class AgentStoreProjection {
     return accepted;
   }
 
+  // Daemons without workspace multiplicity send no ownership, so the agent's cwd picks the
+  // workspace. Only reached when neither the update nor the known agent names one.
+  private legacyWorkspaceIdForCwd(cwd: string): string | undefined {
+    const session = useSessionStore.getState().sessions[this.serverId];
+    if (session?.serverInfo?.features?.workspaceMultiplicity === true) return undefined;
+    for (const workspace of session?.workspaces.values() ?? []) {
+      if (workspace.workspaceDirectory === cwd) return workspace.id;
+    }
+    return undefined;
+  }
+
   applyDelta(delta: AgentDirectoryDelta): {
     agentId: string;
     stoppedRunning: boolean;
@@ -102,16 +113,12 @@ export class AgentStoreProjection {
     const normalized = normalizeAgentSnapshot(delta.agent, this.serverId);
     const session = useSessionStore.getState().sessions[this.serverId];
     const previous = session?.agents.get(normalized.id) ?? session?.agentDetails.get(normalized.id);
-    const legacyWorkspaceId =
-      previous?.workspaceId ??
-      Array.from(session?.workspaces.values() ?? []).find(
-        (workspace) =>
-          session?.serverInfo?.features?.workspaceMultiplicity !== true &&
-          workspace.workspaceDirectory === normalized.cwd,
-      )?.id;
     const accepted = this.accept({
       ...normalized,
-      workspaceId: normalized.workspaceId ?? legacyWorkspaceId,
+      workspaceId:
+        normalized.workspaceId ??
+        previous?.workspaceId ??
+        this.legacyWorkspaceIdForCwd(normalized.cwd),
       projectPlacement:
         resolveProjectPlacement({ projectPlacement: delta.project, cwd: normalized.cwd }) ??
         previous?.projectPlacement,

@@ -1055,7 +1055,9 @@ export function BrowserPane({
   }, [focusUrlBar, isInteractive]);
 
   const handleNavigateDraftUrl = useCallback(() => {
-    navigate(draftUrl);
+    // A page can rewrite `draftUrl` (history.replaceState) while the input still shows what was
+    // typed, so Enter opens the text in the input.
+    navigate(urlInputRef.current?.getText() ?? draftUrl);
   }, [draftUrl, navigate]);
 
   const addElementAttachment = useCallback(

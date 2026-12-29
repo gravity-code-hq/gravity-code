@@ -76,6 +76,12 @@ export function buildApplicationMenuTemplate(
 ): Electron.MenuItemConstructorOptions[] {
   const isMac = process.platform === "darwin";
   const zoomEnabled = !capturing;
+  const closeWindowItem: Electron.MenuItemConstructorOptions = { role: "close" };
+  if (!isMac) {
+    // Electron's Close role defaults to Ctrl+W, which Gravity uses to close tabs.
+    closeWindowItem.accelerator = "";
+    closeWindowItem.registerAccelerator = false;
+  }
 
   return [
     ...(isMac
@@ -205,7 +211,7 @@ export function buildApplicationMenuTemplate(
         { role: "zoom" },
         ...(isMac
           ? [{ type: "separator" as const }, { role: "front" as const }]
-          : [{ role: "close" as const }]),
+          : [closeWindowItem]),
       ],
     },
   ];
