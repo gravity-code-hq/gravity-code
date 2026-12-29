@@ -415,7 +415,9 @@ function normalizeSizes(input: NormalizeSizesInput): number[] {
   if (total <= 0) {
     return Array.from({ length: input.count }, () => 1 / input.count);
   }
-  return sanitized.map((value) => value / total);
+  const sizes = sanitized.map((value) => value / total);
+  // Division can underflow. Give zero ratios the same weight as invalid saved sizes.
+  return sizes.includes(0) ? normalizeSizes({ sizes, count: input.count }) : sizes;
 }
 
 export function clampNormalizedSizes(sizes: number[]): number[] {
@@ -1147,14 +1149,12 @@ function restoreEmptyPanesInNode(
           hidden: node.pane.hidden,
         });
   }
-  return createGroupNode({
-    id: node.group.id,
-    direction: node.group.direction,
-    children: node.group.children.map((child) =>
-      restoreEmptyPanesInNode(child, explorerSidebarPaneId),
-    ),
-    sizes: node.group.sizes,
-  });
+  const children = node.group.children.map((child) =>
+    restoreEmptyPanesInNode(child, explorerSidebarPaneId),
+  );
+  return children.every((child, index) => child === node.group.children[index])
+    ? node
+    : { ...node, group: { ...node.group, children } };
 }
 
 export function restoreEmptyPanesInLayout(

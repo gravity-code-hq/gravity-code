@@ -9,7 +9,10 @@ export interface StartDaemonIfEnabledInput {
   shouldStart: DaemonStartCondition;
 }
 
-type DaemonConnectionStore = Pick<HostRuntimeStore, "getHosts" | "upsertConnectionFromListen">;
+type DaemonConnectionStore = Pick<
+  HostRuntimeStore,
+  "getHosts" | "upsertConnectionFromListen" | "probeNowIfUnconnected"
+>;
 
 export interface DaemonStartServiceDeps {
   store: DaemonConnectionStore;
@@ -25,6 +28,9 @@ export async function upsertDesktopDaemonConnection(
     return { ok: false, error: "Desktop daemon did not return a server id." };
   }
   if (store.getHosts().some((host) => host.serverId === serverId)) {
+    // Nothing to save, so nothing else would probe. Not awaited: a slow route on the same host
+    // must not hold the startup UI.
+    void store.probeNowIfUnconnected(serverId);
     return { ok: true };
   }
 

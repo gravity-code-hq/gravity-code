@@ -443,6 +443,11 @@ function removeUserMessageAt(items: UserMessageItem[], index: number): UserMessa
   return [...items.slice(0, index), ...items.slice(index + 1)];
 }
 
+// Older starts can stay unmatched in history after an interrupted attempt.
+function newestLoadingCompactionIndex(items: StreamItem[]): number {
+  return items.findLastIndex((item) => item.kind === "compaction" && item.status === "loading");
+}
+
 function mergeRetainedLifecycleItem(tail: StreamItem[], retained: StreamItem): StreamItem[] | null {
   if (retained.kind === "plugin") {
     return replaceTimelineIdentityItem(tail, retained);
@@ -485,9 +490,7 @@ function mergeRetainedLifecycleItem(tail: StreamItem[], retained: StreamItem): S
     return next;
   }
   if (retained.kind === "compaction" && retained.status === "completed") {
-    const tailIndex = tail.findIndex(
-      (item) => item.kind === "compaction" && item.status === "loading",
-    );
+    const tailIndex = newestLoadingCompactionIndex(tail);
     const existing = tail[tailIndex];
     if (tailIndex < 0 || !existing || existing.kind !== "compaction") {
       return null;
@@ -1047,15 +1050,20 @@ function finalizeActiveThoughts(state: StreamItem[]): StreamItem[] {
   return mutated ? nextState : state;
 }
 
+// Stream items are replaced, never mutated, so an item's identity never changes. Looking an item
+// up scans every earlier row; without the cache each scan rebuilt every row's identity string.
+const streamItemIdentities = new WeakMap<StreamItem, string>();
+
 export function streamTimelineItemIdentity(item: StreamItem): string | null {
-  if (isAgentToolCallItem(item)) {
-    return agentToolCallIdentity({
-      callId: item.payload.data.callId,
-      turnId: item.turnId,
-    });
-  }
-  if (item.kind === "plugin") return `${item.pluginId}/${item.pluginItemId}`;
-  return null;
+  if (item.kind !== "plugin" && !isAgentToolCallItem(item)) return null;
+  const cached = streamItemIdentities.get(item);
+  if (cached !== undefined) return cached;
+  const identity =
+    item.kind === "plugin"
+      ? `${item.pluginId}/${item.pluginItemId}`
+      : agentToolCallIdentity({ callId: item.payload.data.callId, turnId: item.turnId });
+  streamItemIdentities.set(item, identity);
+  return identity;
 }
 
 interface AgentToolCallIdentityInput {
@@ -1485,7 +1493,7 @@ function reduceTimelineCompaction(
   timelineCursor?: TimelinePosition,
 ): StreamItem[] {
   if (item.status === "completed") {
-    const loadingIdx = state.findIndex((s) => s.kind === "compaction" && s.status === "loading");
+    const loadingIdx = newestLoadingCompactionIndex(state);
     const existing = loadingIdx >= 0 ? state[loadingIdx] : undefined;
     if (loadingIdx >= 0 && existing && existing.kind === "compaction") {
       const updated: CompactionItem = {

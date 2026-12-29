@@ -92,7 +92,7 @@ import {
 import type { WorkspaceTab } from "@/workspace-tabs/model";
 import { recordRenderProfileReasons, RenderProfile } from "@/utils/render-profiler";
 import { inlineUnistylesStyle } from "@/styles/unistyles-inline-style";
-import { isNative } from "@/constants/platform";
+import { isNative, isWeb } from "@/constants/platform";
 import { panelTargetSupportsHost } from "@/plugins/workspace-panels/locations";
 
 interface SplitContainerProps {
@@ -461,6 +461,7 @@ export function SplitContainer({
     const nextWidth = event.nativeEvent.layout.width;
     setWorkspaceShellWidth((current) => (current === nextWidth ? current : nextWidth));
   }, []);
+  const readWorkspaceShellWidth = useCallback(() => workspaceShellWidth, [workspaceShellWidth]);
   const previewExplorerSidebarResize = useCallback(
     (_groupId: string, sizes: number[]) => {
       const nextRatio = sizes[1];
@@ -726,7 +727,7 @@ export function SplitContainer({
                 groupId={EXPLORER_SIDEBAR_RESIZE_GROUP_ID}
                 index={0}
                 sizes={explorerSidebarDockSizes}
-                containerSize={workspaceShellWidth}
+                readContainerSize={readWorkspaceShellWidth}
                 onPreviewResizeSplit={previewExplorerSidebarResize}
                 onResizeSplit={commitExplorerSidebarResize}
               />
@@ -752,6 +753,10 @@ export function SplitContainer({
             </>
           ) : null}
         </View>
+        {/* Keep pointer moves and release in the document that owns the drag. */}
+        {isWeb && activeDragTabId !== null && (
+          <style>{"iframe { pointer-events: none !important; }"}</style>
+        )}
         <DragOverlay dropAnimation={null}>
           {activeDragTabId ? (
             <DragOverlayTabChip
@@ -978,7 +983,11 @@ function SplitNodeView({
   focusModeEnabled,
   onExitFocusMode,
 }: SplitNodeViewProps) {
-  const [groupContainerSize, setGroupContainerSize] = useState(0);
+  const groupRef = useRef<View>(null);
+  // The group's size is read when a split drag starts. Held in state it would re-render the pane
+  // tree at every step of a sidebar resize, which changes the group's width continuously.
+  const groupContainerSize = useRef(0);
+  const readGroupContainerSize = useCallback(() => groupContainerSize.current, []);
   const groupId = node.kind === "group" ? node.group.id : null;
   const groupDirection = node.kind === "group" ? node.group.direction : null;
 
@@ -1008,14 +1017,19 @@ function SplitNodeView({
   );
   const handleGroupLayout = useCallback(
     (event: LayoutChangeEvent) => {
-      const nextSize =
+      groupContainerSize.current =
         groupDirection === "horizontal"
           ? event.nativeEvent.layout.width
           : event.nativeEvent.layout.height;
-      setGroupContainerSize((current) => (current === nextSize ? current : nextSize));
     },
     [groupDirection],
   );
+
+  const measureGroupForDrag = useCallback(() => {
+    const group = groupRef.current as unknown as HTMLElement | null;
+    if (!group) return 0;
+    return groupDirection === "horizontal" ? group.offsetWidth : group.offsetHeight;
+  }, [groupDirection]);
 
   const groupStyle = useMemo(
     () => [
@@ -1076,7 +1090,7 @@ function SplitNodeView({
   }
 
   return (
-    <View style={groupStyle} onLayout={handleGroupLayout}>
+    <View ref={groupRef} style={groupStyle} onLayout={isWeb ? undefined : handleGroupLayout}>
       {node.group.children.map((child, index) => (
         <Fragment key={getNodeKey(child)}>
           <SplitGroupChild
@@ -1136,7 +1150,7 @@ function SplitNodeView({
               groupId={node.group.id}
               index={index}
               sizes={groupSizes}
-              containerSize={groupContainerSize}
+              readContainerSize={isWeb ? measureGroupForDrag : readGroupContainerSize}
               onPreviewResizeSplit={previewResizeSplit}
               onResizeSplit={onResizeSplit}
             />
