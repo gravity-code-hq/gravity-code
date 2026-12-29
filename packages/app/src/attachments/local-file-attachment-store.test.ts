@@ -83,7 +83,9 @@ describe("local file attachment store", () => {
       expect(attachment.storageKey).toBe(
         `/cache/preview-assets/reserved${fileName.slice(fileName.lastIndexOf("."))}`,
       );
-      await expect(store.readBytes({ attachment })).resolves.toEqual(bytes);
+      await expect(store.encodeBase64({ attachment })).resolves.toBe(
+        Buffer.from(bytes).toString("base64"),
+      );
 
       await store.garbageCollect({ referencedIds: new Set() });
       expect(fileSystem.files.size).toBe(0);
