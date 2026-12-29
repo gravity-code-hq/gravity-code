@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.10 - 2026-12-28
+
+### Fixed
+
+- Radar now turns a person's request into a task: someone reporting a problem or asking for a fix, change or investigation in a watched channel is picked up, not only bot alerts and messages that tag Linear
+- Radar reads the Slack threads and tickets a request links to before deciding, and replies only in the original thread
+
 ## 0.8.9 - 2026-12-17
 
 ### Changed
