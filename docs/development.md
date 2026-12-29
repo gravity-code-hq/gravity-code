@@ -51,6 +51,7 @@ than downloading a published desktop release.
 
 `GRAVITY_HOME` is the directory that holds runtime state (agents, worktrees, workspace config, sockets, daemon log). Resolution rules:
 
+- An empty or whitespace-only value counts as unset.
 - The **server itself** (e.g. when launched by the desktop app or `npm run start`) defaults to `~/.gravity` (see `packages/server/src/server/gravity-home.ts`).
 - **Repo dev scripts** default to `$ROOT/.dev/gravity-home`, where `$ROOT` is the current checkout or worktree root. This keeps all dev state scoped to the checkout instead of the packaged desktop app.
 - **`npm run cli -- ...`** runs through the same dev-home wrapper as the dev scripts, so the in-repo CLI automatically targets the current checkout's `.dev/gravity-home` and configured dev daemon endpoint.

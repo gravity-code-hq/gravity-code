@@ -5670,22 +5670,13 @@ test("preserves legacy listCommands options overload", async () => {
   });
 });
 
-test("emits output events for the active terminal stream", async () => {
-  const logger = createMockLogger();
-  const mock = createMockTransport();
-
-  const client = new DaemonClient({
-    url: "ws://test",
-    clientId: "clsk_unit_test",
-    logger,
-    reconnect: { enabled: false },
-    transportFactory: () => mock.transport,
-  });
-  clients.push(client);
-
-  const connectPromise = client.connect();
-  mock.triggerOpen();
-  await connectPromise;
+test.each([
+  ["Uint8Array", (bytes: Uint8Array) => bytes],
+  ["ArrayBuffer", (bytes: Uint8Array) => new Uint8Array(bytes).buffer],
+  // A relay peer without binary ciphertext decodes a UTF-8-valid binary frame to text.
+  ["string", (bytes: Uint8Array) => new TextDecoder().decode(bytes)],
+])("emits output events from a terminal frame delivered as %s", async (_kind, deliver) => {
+  const { client, mock } = await connectFileClient("clsk_unit_test");
 
   const seen: string[] = [];
   const unsubscribe = client.onTerminalStreamEvent((event) => {
@@ -5714,16 +5705,56 @@ test("emits output events for the active terminal stream", async () => {
   await subscribePromise;
 
   mock.triggerMessage(
-    encodeTerminalStreamFrame({
-      opcode: TerminalStreamOpcode.Output,
-      slot: 11,
-      payload: new TextEncoder().encode("hello"),
-    }),
+    deliver(
+      encodeTerminalStreamFrame({
+        opcode: TerminalStreamOpcode.Output,
+        slot: 11,
+        payload: "hello 界🙂",
+      }),
+    ),
   );
 
-  expect(seen).toEqual(["hello"]);
+  expect(seen).toEqual(["hello 界🙂"]);
   expect(mock.sent).toHaveLength(1);
   unsubscribe();
+});
+
+function emptyAgentsResponse(requestId: string): string {
+  return wrapSessionMessage({
+    type: "fetch_agents_response",
+    payload: {
+      requestId,
+      entries: [],
+      pageInfo: { nextCursor: "界🙂", prevCursor: null, hasMore: false },
+    },
+  });
+}
+
+test("parses a JSON text frame without encoding it to bytes", async () => {
+  const { client, mock } = await connectFileClient("clsk_unit_test");
+  const response = client.fetchAgents({ requestId: "text-frame", scope: "active" });
+  const frame = emptyAgentsResponse("text-frame");
+
+  const encode = vi.spyOn(TextEncoder.prototype, "encode");
+  try {
+    mock.triggerMessage(frame);
+    expect(encode.mock.calls.map(([input]) => input)).not.toContain(frame);
+  } finally {
+    encode.mockRestore();
+  }
+  await expect(response).resolves.toMatchObject({ pageInfo: { nextCursor: "界🙂" } });
+});
+
+test.each([
+  ["Uint8Array", (bytes: Uint8Array) => bytes],
+  ["ArrayBuffer", (bytes: Uint8Array) => new Uint8Array(bytes).buffer],
+])("parses a JSON frame delivered as %s", async (_kind, deliver) => {
+  const { client, mock } = await connectFileClient("clsk_unit_test");
+  const response = client.fetchAgents({ requestId: "binary-json", scope: "active" });
+
+  mock.triggerMessage(deliver(new TextEncoder().encode(emptyAgentsResponse("binary-json"))));
+
+  await expect(response).resolves.toMatchObject({ pageInfo: { nextCursor: "界🙂" } });
 });
 
 test("emits snapshot events for the subscribed terminal stream", async () => {

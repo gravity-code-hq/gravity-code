@@ -53,6 +53,7 @@ export type {
 export { renderTable, renderTableHeader, renderTableRow } from "./table.js";
 export { renderJson, renderJsonLine } from "./json.js";
 export { renderYaml, renderYamlDoc } from "./yaml.js";
+export { inspectId, type InspectRow } from "./inspect.js";
 export { renderQuiet } from "./quiet.js";
 
 // Main render function

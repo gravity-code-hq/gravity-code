@@ -53,6 +53,10 @@ try {
     assert.strictEqual(inspectedJson.status, "active");
     assert.strictEqual(inspectedJson.prompt, "Review new PRs");
 
+    const quiet = await ctx.gravity(["schedule", "inspect", createdJson.id, "--quiet"]);
+    assert.strictEqual(quiet.exitCode, 0, quiet.stderr);
+    assert.strictEqual(quiet.stdout, `${createdJson.id}\n`);
+
     const paused = await ctx.gravity(["schedule", "pause", createdJson.id, "--json"]);
     assert.strictEqual(paused.exitCode, 0, paused.stderr);
     assert.strictEqual(JSON.parse(paused.stdout).status, "paused");

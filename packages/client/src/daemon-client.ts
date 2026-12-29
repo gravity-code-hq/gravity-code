@@ -6393,7 +6393,11 @@ export class DaemonClient {
       return;
     }
 
-    const rawBytes = asUint8Array(rawData);
+    // UTF-8 encoding a multi-megabyte message costs seconds on a JS fallback encoder. A JSON
+    // message starts with "{", which no binary opcode uses, so it needs no bytes. Other text can
+    // still be a binary frame: legacy relay peers deliver UTF-8-valid frames as strings.
+    const isJsonText = typeof rawData === "string" && rawData.startsWith("{");
+    const rawBytes = isJsonText ? null : asUint8Array(rawData);
     const isOpen = this.beginTraceSection(
       "gravity.ws.frame.inbound",
       describeInboundTransportFrame(rawData, rawBytes),

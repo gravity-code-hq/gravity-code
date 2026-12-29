@@ -2,7 +2,14 @@ import type { Command } from "commander";
 import { PARENT_AGENT_ID_LABEL } from "@gravity/protocol/agent-labels";
 import type { AgentSnapshotPayload } from "@gravity/protocol/messages";
 import { connectToDaemon } from "../../utils/client.js";
-import type { CommandOptions, ListResult, OutputSchema, CommandError } from "../../output/index.js";
+import {
+  inspectId,
+  type InspectRow,
+  type CommandOptions,
+  type ListResult,
+  type OutputSchema,
+  type CommandError,
+} from "../../output/index.js";
 
 export function addInspectOptions(cmd: Command): Command {
   return cmd
@@ -48,16 +55,10 @@ interface AgentInspect {
   ParentAgentId: string | null;
 }
 
-/** Key-value row for table display */
-interface InspectRow {
-  key: string;
-  value: string;
-}
-
 /** Schema for key-value display with custom serialization for JSON/YAML */
 function createInspectSchema(agent: AgentInspect): OutputSchema<InspectRow> {
   return {
-    idField: "key",
+    idField: inspectId,
     columns: [
       { header: "KEY", field: "key" },
       {
@@ -157,7 +158,7 @@ function toInspectData(snapshot: AgentSnapshotPayload): AgentInspect {
 /** Convert agent to key-value rows for table display */
 function toInspectRows(agent: AgentInspect): InspectRow[] {
   const rows: InspectRow[] = [
-    { key: "Id", value: agent.Id },
+    { key: "Id", value: agent.Id, isId: true },
     { key: "Name", value: agent.Name },
     { key: "Provider", value: agent.Provider },
     { key: "Model", value: agent.Model },

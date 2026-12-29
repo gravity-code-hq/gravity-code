@@ -58,6 +58,15 @@ describe("zoom menu", () => {
   });
 });
 
+it.runIf(process.platform !== "darwin")("keeps the Window > Close action without Ctrl+W", () => {
+  const template = buildApplicationMenuTemplate({ onNewWindow: vi.fn() }, false);
+  const windowMenu = template.find((item) => item.label === "Window");
+  if (!Array.isArray(windowMenu?.submenu)) throw new Error("Missing Window menu");
+  const closeItem = windowMenu.submenu.find((item) => item.role === "close");
+
+  expect(closeItem).toMatchObject({ role: "close", accelerator: "", registerAccelerator: false });
+});
+
 class FakeWebContents {
   public readonly reloads: string[] = [];
 
