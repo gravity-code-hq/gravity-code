@@ -8,7 +8,8 @@ import {
   useCommandCenterContributions,
 } from "./provider";
 
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+// provider.tsx compiles its JSX against a global React in this browser project.
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, React });
 
 const NOOP = () => undefined;
 
