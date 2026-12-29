@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { isAbsolute, posix, resolve, win32 } from "node:path";
+import { posix, resolve, win32 } from "node:path";
 
 export function assertAbsolutePath(cwd: string): void {
   if (!posix.isAbsolute(cwd) && !win32.isAbsolute(cwd)) {
@@ -19,12 +19,12 @@ export function expandUserPath(value: string): string {
   return resolve(trimmed);
 }
 
+// A directory listing can supply an exact filename, including leading or trailing whitespace.
 export function resolvePathFromBase(baseCwd: string, requestedPath: string): string {
-  const trimmed = requestedPath.trim();
-  if (hasHomePrefix(trimmed) || isAbsolute(trimmed)) {
-    return expandUserPath(trimmed);
+  if (hasHomePrefix(requestedPath)) {
+    return resolve(homedir(), requestedPath.slice(2));
   }
-  return resolve(baseCwd, trimmed);
+  return resolve(baseCwd, requestedPath);
 }
 
 export function isSameOrDescendantPath(basePath: string, candidatePath: string): boolean {

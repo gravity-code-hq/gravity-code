@@ -1157,9 +1157,13 @@ test("startup closes stale active records before serving status without resuming
   );
   for (const record of records) await storage.upsert(record);
   let sessionsCreated = 0;
+  let sessionsResumed = 0;
   const handle = await createTestGravityDaemon({
     gravityHomeRoot: root,
     agentClients: createTestAgentClients({
+      beforeResumeSession: async () => {
+        sessionsResumed++;
+      },
       beforeCreateSession: async () => {
         sessionsCreated++;
       },
@@ -1183,11 +1187,21 @@ test("startup closes stale active records before serving status without resuming
     ).toEqual(expected);
     expect(handle.daemon.agentManager.listAgents()).toEqual([]);
     expect(sessionsCreated).toBe(0);
+    expect(sessionsResumed).toBe(0);
     await client.connect();
     const snapshot = await client.fetchAgents({ filter: { includeArchived: true } });
     expect(
       Object.fromEntries(snapshot.entries.map((entry) => [entry.agent.id, entry.agent.status])),
     ).toEqual(Object.fromEntries(expected.map((record) => [record.id, record.lastStatus])));
+    const closedId = records.find((record) => record.lastStatus === "closed")!.id;
+    const beforeStop = structuredClone(await handle.daemon.agentStorage.get(closedId));
+    await expect(client.cancelAgent(closedId)).resolves.toBeUndefined();
+    await expect(client.cancelAgent(closedId)).resolves.toBeUndefined();
+    expect(await handle.daemon.agentStorage.get(closedId)).toEqual(beforeStop);
+    expect(handle.daemon.agentManager.listAgents()).toEqual([]);
+    expect(sessionsCreated).toBe(0);
+    expect(sessionsResumed).toBe(0);
+    await expect(client.cancelAgent("missing-agent")).rejects.toThrow("not found");
     const opened = await ensureAgentLoaded(records[0]!.id, {
       agentManager: handle.daemon.agentManager,
       agentStorage: handle.daemon.agentStorage,
@@ -1195,6 +1209,7 @@ test("startup closes stale active records before serving status without resuming
     });
     expect(opened.id).toBe(records[0]!.id);
     expect(opened.persistence?.sessionId).toBe("session-0");
+    expect(sessionsResumed).toBe(1);
     expect(opened.lifecycle).toBe("idle");
     await handle.daemon.agentManager.runAgent(opened.id, "hello");
     expect(handle.daemon.agentManager.getAgent(opened.id)?.lifecycle).toBe("idle");

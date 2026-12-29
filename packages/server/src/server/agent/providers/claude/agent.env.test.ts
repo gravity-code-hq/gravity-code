@@ -33,10 +33,10 @@ describe("Claude SDK env", () => {
   test.each(["node", "bun", process.execPath])(
     "keeps the SDK version in %s while clearing inherited session env",
     async (command) => {
-      // A test run started from inside Claude Code carries that session's markers itself.
-      for (const name of ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_AGENT_SDK_VERSION"]) {
-        vi.stubEnv(name, undefined);
-      }
+      // A daemon started from a Claude Code terminal carries that session's env.
+      vi.stubEnv("CLAUDECODE", "1");
+      vi.stubEnv("CLAUDE_CODE_ENTRYPOINT", "cli");
+      vi.stubEnv("CLAUDE_AGENT_SDK_VERSION", undefined);
       let output = "";
       let exited = Promise.resolve<unknown[]>([]);
       const query = claudeQuery(

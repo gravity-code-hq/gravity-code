@@ -5,6 +5,7 @@ import {
 import { type ChildProcess, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -2909,14 +2910,37 @@ export class ACPAgentSession implements AgentSession, ACPClient {
   }
 
   async readTextFile(params: ReadTextFileRequest): Promise<{ content: string }> {
-    const raw = await fs.readFile(params.path, "utf8");
-    if (!params.line && !params.limit) {
-      return { content: raw };
-    }
-    const lines = raw.split(/\r?\n/);
     const start = Math.max((params.line ?? 1) - 1, 0);
-    const end = params.limit ? start + params.limit : undefined;
-    return { content: lines.slice(start, end).join("\n") };
+    if (!params.limit || params.limit < 0) {
+      const raw = await fs.readFile(params.path, "utf8");
+      if (!params.line && !params.limit) return { content: raw };
+      const end = params.limit ? start + params.limit : undefined;
+      return { content: raw.split(/\r?\n/).slice(start, end).join("\n") };
+    }
+
+    const lines: string[] = [];
+    let index = 0;
+    let pending = "";
+    for await (const chunk of createReadStream(params.path, { encoding: "utf8" })) {
+      let cursor = 0;
+      for (
+        let newline = chunk.indexOf("\n");
+        newline !== -1;
+        newline = chunk.indexOf("\n", cursor)
+      ) {
+        if (index >= start) {
+          const line = pending + chunk.slice(cursor, newline);
+          lines.push(line.endsWith("\r") ? line.slice(0, -1) : line);
+          if (lines.length === params.limit) return { content: lines.join("\n") };
+        }
+        pending = "";
+        index++;
+        cursor = newline + 1;
+      }
+      if (index >= start) pending += chunk.slice(cursor);
+    }
+    if (index >= start) lines.push(pending);
+    return { content: lines.join("\n") };
   }
 
   async writeTextFile(params: WriteTextFileRequest): Promise<Record<string, never>> {
@@ -3175,7 +3199,8 @@ export class ACPAgentSession implements AgentSession, ACPClient {
     }
     const configuredModelId = this.config.model;
     let switchedModel = false;
-    if (configuredModelId && configuredModelId !== this.currentModel) {
+    const previousModel = this.currentModel;
+    if (configuredModelId && configuredModelId !== previousModel) {
       const selection = resolveACPModelSelection({
         modelId: configuredModelId,
         availableModels: this.availableModels,
@@ -3194,7 +3219,7 @@ export class ACPAgentSession implements AgentSession, ACPClient {
         );
       }
     }
-    await this.applyConfiguredThinkingOption();
+    await this.applyConfiguredThinkingOption(this.currentModel !== previousModel);
     const configuredFeatureValues = this.config.featureValues ?? {};
     for (const featureOption of this.configFeatureOptions) {
       if (!Object.prototype.hasOwnProperty.call(configuredFeatureValues, featureOption.id)) {
@@ -3214,7 +3239,7 @@ export class ACPAgentSession implements AgentSession, ACPClient {
     }
   }
 
-  private async applyConfiguredThinkingOption(): Promise<void> {
+  private async applyConfiguredThinkingOption(modelChanged: boolean): Promise<void> {
     if (this.initialHandle) {
       // Restoring the saved model or mode can also change the current thinking level.
       this.thinkingOptionId =
@@ -3222,6 +3247,20 @@ export class ACPAgentSession implements AgentSession, ACPClient {
     }
 
     const requested = this.config.thinkingOptionId;
+    const switchedAtStartup = modelChanged && !this.initialHandle;
+    const usesConfigOptions = !this.thinkingOptionWriter;
+    if (switchedAtStartup && usesConfigOptions) {
+      this.thinkingOptionId = deriveCurrentConfigValue(this.configOptions, "thought_level");
+      if (requested) {
+        const option = findSelectConfigOption({
+          configOptions: this.configOptions,
+          category: "thought_level",
+        });
+        if (!findSelectConfigChoice({ option, value: requested })) {
+          return;
+        }
+      }
+    }
     if (!requested || requested === this.thinkingOptionId) {
       return;
     }
@@ -4006,6 +4045,7 @@ function mapPlanToTimeline(plan: Plan): AgentTimelineItem {
     type: "todo",
     items: plan.entries.map((entry) => ({
       text: entry.content,
+      status: entry.status,
       completed: entry.status === "completed",
     })),
   };

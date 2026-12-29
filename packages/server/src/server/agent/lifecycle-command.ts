@@ -94,19 +94,30 @@ async function requestAgentRunCancellation(
 }
 
 export async function cancelAgentRunCommand(
-  dependencies: Pick<AgentLifecycleCommandDependencies, "agentManager" | "logger">,
+  dependencies: AgentLifecycleCommandDependencies,
   agentId: string,
-): Promise<CancelAgentRunResult> {
+): Promise<{ cancelled: boolean }> {
+  const { agentManager, agentStorage, logger } = dependencies;
+  if (!agentManager.getAgent(agentId)) {
+    // A stored agent whose runtime has not loaded has nothing to stop.
+    const record = await agentStorage.get(agentId);
+    if (!record) {
+      logger.trace({ agentId }, "cancelAgentRunCommand: agent not found");
+      throw new Error(`Agent ${agentId} not found`);
+    }
+    return { cancelled: false };
+  }
+
   const result = await requestAgentRunCancellation(dependencies, agentId);
   if (result.cancellation.status === "refused") {
-    dependencies.logger.warn(
+    logger.warn(
       { agentId },
       "cancelAgentRunCommand: reported running but no active run was cancelled",
     );
     throw new AgentRunCancellationError(agentId, "stop");
   }
 
-  return { agent: result.agent, cancelled: result.cancelled };
+  return { cancelled: result.cancelled };
 }
 
 export interface ArchiveAgentResult {
