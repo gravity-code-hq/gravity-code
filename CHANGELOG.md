@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.8.11 - 2026-12-28
+
+### Changed
+
+- Voice replies speak the next sentence without a gap, and dictation starts recording at once instead of waiting for the speech model to load
+- The daemon and CLI start faster after the first launch: compiled code is cached on disk
+- The desktop app relaunches faster, reads a new daemon's status without launching a CLI process, and connects as soon as its own daemon is up
+- File reads and lookups no longer queue behind bursts of agent saves
+- File and folder search ranks each match once and keeps only the best results
+- Opening a folder in the file explorer does one root lookup instead of one per file
+- Reconnecting clients catch up on changes and workspace labels without the daemon re-sorting everything
+- OpenCode stays warm between back-to-back model lookups, and ACP agents read part of a large file without loading all of it
+- Long chats and cached chats load faster, and large diffs scroll and colour with less work
+- Dragging a sidebar edge or split divider no longer re-renders the pane tree on every pixel
+- Workspace labels, the file tree, diff panels, the label picker and the projects list re-render less
+- Codex MCP approvals offer "Allow for this session" and "Always allow"
+- The sidebar shows a workspace's most urgent agent, the one that needs permission, instead of its most recent
+- Edit diffs show which words changed again when syntax colouring is on
+- Mermaid gantt charts fill the message width, and long diagram labels wrap at fractional zoom levels
+- Text of spoken replies can be selected and copied
+- CLI: `inspect -q` prints the ID, number flags reject junk, agent commands refuse an ambiguous ID, and agent tools accept days in durations like `1d`
+- Linux desktop: Ctrl+W closes the tab, not the whole window
+
+### Fixed
+
+- The app crashed to the error screen when many agents were created or archived at once
+- A failed agent save dropped the saves queued behind it
+- Dictation lost audio that arrived while an earlier segment was transcribing, and could add words nobody said
+- The first tool call after a Claude compaction kept spinning
+- Claude Code agents inherited the outer session's markers
+- Stop on a saved agent that was not loaded returned "not found"
+- A Codex agent refused new prompts after its process died mid-send
+- OpenCode lost a message sent while the agent was asking a question, and showed web searches as raw JSON
+- Discard could delete files you had not selected, a failed Pull could abort your own merge, and Switch did not see a branch that was just created
+- Git actions failed with `status.showUntrackedFiles=no`, `diff.relative` or `log.showRoot=false`
+- A blank `GRAVITY_HOME` turned the current folder into the Gravity home
+- Files with `%`, `#` or `?` in the name could not be attached, and names starting or ending with a space would not copy or open
+- A schedule lost its next run after you raised a used-up run limit, and schedules an agent created with a relative folder ran in the wrong folder
+- Schedules did not offer Local and Worktree for a Git project with no open workspace
+- Saved sidebar label filters were lost on restart with more than one host
+- Desktop: Enter in the browser address bar opened the old URL, links and dock clicks could open a browser popup, and the sidebar drawer's top buttons could not be clicked in a narrow window
+- Dragging a tab over an HTML preview could not split the pane
+- Provider "Checking…" ended before the new status arrived
+- Enabling a plugin that was already running marked it failed
+- ACP agents failed to start when the chosen model could not use the saved thinking level, and ACP plans now show the step in progress
+- Pasting text that was copied together with an image dropped the text
+- A reply the daemon could not serialize left the app waiting for a timeout
+- An installed provider was reported missing when the machine was briefly out of file handles
+- GitLab merge requests did not resolve on older GitLab servers
+- A chat you come back to now lands at the bottom, long Settings dropdowns scroll, and long permission options wrap inside the card
+- Restoring a split workspace reset panes that had not changed, and background tabs were dropped before the real limit
+
 ## 0.8.10 - 2026-12-28
 
 ### Fixed

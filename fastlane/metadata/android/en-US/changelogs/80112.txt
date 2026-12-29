@@ -1,0 +1,6 @@
+Changed
+- Voice replies speak the next sentence without a gap, and dictation starts recording at once instead of waiting for the speech model to load
+- The daemon and CLI start faster after the first launch: compiled code is cached on disk
+- The desktop app relaunches faster, reads a new daemon's status without launching a CLI process, and connects as soon as its own daemon is up
+
+Full notes: https://github.com/gravity-code-hq/gravity-code/changelog
